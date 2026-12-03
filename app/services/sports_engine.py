@@ -577,24 +577,18 @@ class SportsEngine:
         interval_sec = round(base_sec * 0.842)  # 06:35 /km
         rep_sec = round(base_sec * 0.778)       # 06:05 /km
 
-        def sec_to_pace(s: int) -> str:
-            m = int(s // 60)
-            sec = int(round(s % 60))
-            if sec == 60:
-                m += 1
-                sec = 0
-            return f"{m:02d}:{sec:02d}"
+        fmt = SportsEngine.format_pace_mmss
 
         return {
             "vdot": vdot_val,
             "vo2max_ml_kg_min": vo2max_est,
-            "easy_pace_range": f"{sec_to_pace(easy_min_sec)} - {sec_to_pace(easy_max_sec)} min/km",
-            "easy_pace_min": sec_to_pace(easy_min_sec),
-            "easy_pace_max": sec_to_pace(easy_max_sec),
-            "marathon_pace": f"{sec_to_pace(mp_sec)} min/km",
-            "threshold_pace_lt2": f"{sec_to_pace(lt2_sec)} min/km",
-            "interval_pace": f"{sec_to_pace(interval_sec)} min/km",
-            "repetition_pace": f"{sec_to_pace(rep_sec)} min/km"
+            "easy_pace_range": f"{fmt(easy_min_sec)} - {fmt(easy_max_sec)} min/km",
+            "easy_pace_min": fmt(easy_min_sec),
+            "easy_pace_max": fmt(easy_max_sec),
+            "marathon_pace": f"{fmt(mp_sec)} min/km",
+            "threshold_pace_lt2": f"{fmt(lt2_sec)} min/km",
+            "interval_pace": f"{fmt(interval_sec)} min/km",
+            "repetition_pace": f"{fmt(rep_sec)} min/km"
         }
 
     @staticmethod
@@ -602,6 +596,9 @@ class SportsEngine:
         """Mengonversi durasi detik ke format string MM:SS."""
         m = int(seconds // 60)
         sec = int(round(seconds % 60))
+        if sec == 60:
+            m += 1
+            sec = 0
         return f"{m:02d}:{sec:02d}"
 
     @staticmethod
@@ -719,70 +716,48 @@ class SportsEngine:
         """
         Menghasilkan rute lari pintar dan rekomendasi elevasi berdasarkan hub utama pelari.
         """
-        routes = {
-            "gbk_senayan": {
-                "name": "Gelora Bung Karno & Sudirman Loop",
-                "center": [-6.2183, 106.8025],
-                "surface": "Aspal Mulus & Jalur Pedestrian Lebar",
-                "night_safety_rating": 5,
-                "elevation_gain_m": round(target_km * 4.2, 1),
-                "water_stations_count": max(1, int(target_km / 3.5)),
-                "lighting_quality": "Sangat Terang (Aman untuk Night Run)",
-                "coords": [
-                    [-6.2183, 106.8025], [-6.2140, 106.8050], [-6.2080, 106.8120],
-                    [-6.2020, 106.8180], [-6.2060, 106.8220], [-6.2150, 106.8150],
-                    [-6.2220, 106.8080], [-6.2183, 106.8025]
-                ]
-            },
-            "monas_menteng": {
-                "name": "Monumen Nasional & Taman Suropati Circuit",
-                "center": [-6.1754, 106.8272],
-                "surface": "Paving Halus & Aspal Rindang",
-                "night_safety_rating": 4,
-                "elevation_gain_m": round(target_km * 2.8, 1),
-                "water_stations_count": max(1, int(target_km / 4.0)),
-                "lighting_quality": "Terang dengan Pengawasan Petugas",
-                "coords": [
-                    [-6.1754, 106.8272], [-6.1820, 106.8300], [-6.1950, 106.8350],
-                    [-6.2010, 106.8320], [-6.1920, 106.8250], [-6.1800, 106.8220],
-                    [-6.1754, 106.8272]
-                ]
-            },
-            "bsd_green_office": {
-                "name": "BSD Grand Boulevard & The Breeze Loop",
-                "center": [-6.3015, 106.6540],
-                "surface": "Aspal Halus Khusus Olahraga",
-                "night_safety_rating": 5,
-                "elevation_gain_m": round(target_km * 6.5, 1),
-                "water_stations_count": max(1, int(target_km / 3.0)),
-                "lighting_quality": "Sangat Terang & Jalur Steril Kendaraan",
-                "coords": [
-                    [-6.3015, 106.6540], [-6.2950, 106.6580], [-6.2880, 106.6620],
-                    [-6.2920, 106.6690], [-6.3040, 106.6650], [-6.3080, 106.6580],
-                    [-6.3015, 106.6540]
-                ]
-            },
-            "bali_gianyar": {
-                "name": "Maybank Bali Marathon Coastline Circuit",
-                "center": [-8.5833, 115.3400],
-                "surface": "Aspal Pesisir Pantai & Pedesaan Gianyar",
-                "night_safety_rating": 3,
-                "elevation_gain_m": round(target_km * 7.2, 1),
-                "water_stations_count": max(1, int(target_km / 2.5)),
-                "lighting_quality": "Subuh Segar (Disarankan Mulai 05.00)",
-                "coords": [
-                    [-8.5833, 115.3400], [-8.5720, 115.3530], [-8.5520, 115.3590],
-                    [-8.5320, 115.3635], [-8.5100, 115.3470], [-8.5265, 115.3255],
-                    [-8.5560, 115.3262], [-8.5833, 115.3400]
-                ]
-            }
+        # (name, surface, night_safety, elev_per_km, water_interval_km, lighting, coords)
+        route_specs = {
+            "gbk_senayan": (
+                "Gelora Bung Karno & Sudirman Loop", "Aspal Mulus & Jalur Pedestrian Lebar",
+                5, 4.2, 3.5, "Sangat Terang (Aman untuk Night Run)",
+                [[-6.2183, 106.8025], [-6.2140, 106.8050], [-6.2080, 106.8120], [-6.2020, 106.8180],
+                 [-6.2060, 106.8220], [-6.2150, 106.8150], [-6.2220, 106.8080], [-6.2183, 106.8025]],
+            ),
+            "monas_menteng": (
+                "Monumen Nasional & Taman Suropati Circuit", "Paving Halus & Aspal Rindang",
+                4, 2.8, 4.0, "Terang dengan Pengawasan Petugas",
+                [[-6.1754, 106.8272], [-6.1820, 106.8300], [-6.1950, 106.8350], [-6.2010, 106.8320],
+                 [-6.1920, 106.8250], [-6.1800, 106.8220], [-6.1754, 106.8272]],
+            ),
+            "bsd_green_office": (
+                "BSD Grand Boulevard & The Breeze Loop", "Aspal Halus Khusus Olahraga",
+                5, 6.5, 3.0, "Sangat Terang & Jalur Steril Kendaraan",
+                [[-6.3015, 106.6540], [-6.2950, 106.6580], [-6.2880, 106.6620], [-6.2920, 106.6690],
+                 [-6.3040, 106.6650], [-6.3080, 106.6580], [-6.3015, 106.6540]],
+            ),
+            "bali_gianyar": (
+                "Maybank Bali Marathon Coastline Circuit", "Aspal Pesisir Pantai & Pedesaan Gianyar",
+                3, 7.2, 2.5, "Subuh Segar (Disarankan Mulai 05.00)",
+                [[-8.5833, 115.3400], [-8.5720, 115.3530], [-8.5520, 115.3590], [-8.5320, 115.3635],
+                 [-8.5100, 115.3470], [-8.5265, 115.3255], [-8.5560, 115.3262], [-8.5833, 115.3400]],
+            ),
         }
-        route = routes.get(start_location_key, routes["gbk_senayan"])
+        name, surface, rating, elev_rate, water_step, lighting, coords = route_specs.get(
+            start_location_key, route_specs["gbk_senayan"]
+        )
         return {
             "key": start_location_key,
             "target_km": target_km,
             "route_type": route_type,
-            **route
+            "name": name,
+            "center": coords[0],
+            "surface": surface,
+            "night_safety_rating": rating,
+            "elevation_gain_m": round(target_km * elev_rate, 1),
+            "water_stations_count": max(1, int(target_km / water_step)),
+            "lighting_quality": lighting,
+            "coords": coords,
         }
 
     @staticmethod

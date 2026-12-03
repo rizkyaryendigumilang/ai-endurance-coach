@@ -97,23 +97,42 @@ def _persist_store():
 # Load persisted data on module import
 _load_persisted_store()
 
+OWNER_USER_ID = "c698122d-1fe3-5620-820c-23682e4f844a"
+OWNER_EMAIL = "rizkyaryendigumilang@gmail.com"
+OWNER_NAME = "Rizky Aryendi Gumilang"
+_OWNER_ALIASES = frozenset({
+    OWNER_USER_ID,
+    "ccca9bca-6fda-5c32-a87b-a43cfa476219",
+    "sandbox_athlete_guest",
+    "guest",
+    "default",
+    "athlete",
+    "athlete-session-token-active",
+})
+_OWNER_SUBSCRIPTION = {
+    "status": "pro",
+    "plan": "full",
+    "tier_name": "RECOMMENDED // FULL COACH",
+    "is_active": True,
+    "expires_at": "2030-12-31T23:59:59Z",
+}
+_PRO_FEATURES = {
+    "unlimited_chat": True,
+    "garmin_auto_ingest": True,
+    "cardiac_drift_alarms": True,
+    "macrocycle_planning": True,
+}
+_SEEDING = False
+
+
 def _is_owner_user(user_id: str, profile_data: dict = None) -> bool:
     if not user_id:
         return True
     u = str(user_id).lower()
-    if (
-        "rizkyaryendigumilang" in u
-        or u == "c698122d-1fe3-5620-820c-23682e4f844a"
-        or u == "ccca9bca-6fda-5c32-a87b-a43cfa476219"
-        or u in ("sandbox_athlete_guest", "guest", "default", "athlete", "athlete-session-token-active")
-    ):
+    if "rizkyaryendigumilang" in u or u in _OWNER_ALIASES:
         return True
-    if profile_data and "rizkyaryendigumilang@gmail.com" in str(profile_data.get("email", "")).lower():
-        return True
-    return False
+    return bool(profile_data and OWNER_EMAIL in str(profile_data.get("email", "")).lower())
 
-OWNER_USER_ID = "c698122d-1fe3-5620-820c-23682e4f844a"
-_SEEDING = False
 
 def _get_user_store(user_id: str):
     global _SEEDING
@@ -123,15 +142,15 @@ def _get_user_store(user_id: str):
             _ensure_seed_data()
         finally:
             _SEEDING = False
-    if _is_owner_user(user_id) or not user_id or str(user_id).lower() in ("guest", "default", "sandbox_athlete_guest", "athlete", "athlete-session-token-active"):
+    if _is_owner_user(user_id):
         user_id = OWNER_USER_ID
     if user_id not in _USERS_DB:
         is_owner = _is_owner_user(user_id)
         _USERS_DB[user_id] = {
             "profile": {
                 "id": user_id,
-                "full_name": "Rizky Aryendi Gumilang" if is_owner else "Endurance Athlete",
-                "email": "rizkyaryendigumilang@gmail.com" if is_owner else "",
+                "full_name": OWNER_NAME if is_owner else "Endurance Athlete",
+                "email": OWNER_EMAIL if is_owner else "",
                 "sport_focus": "running",
                 "fitness_level": "advanced" if is_owner else "intermediate",
                 "weight_kg": 68.5,
@@ -149,12 +168,12 @@ def _get_user_store(user_id: str):
                 "subscription_tier": "pro" if is_owner else "free",
                 "unit_preference": "metric"
             },
-            "subscription": {
-                "status": "pro" if is_owner else "free",
-                "plan": "full" if is_owner else "free",
-                "tier_name": "RECOMMENDED // FULL COACH" if is_owner else "Free",
-                "is_active": True if is_owner else False,
-                "expires_at": "2030-12-31T23:59:59Z" if is_owner else None
+            "subscription": dict(_OWNER_SUBSCRIPTION) if is_owner else {
+                "status": "free",
+                "plan": "free",
+                "tier_name": "Free",
+                "is_active": False,
+                "expires_at": None
             },
             "races": [],
             "training_plans": [],
@@ -175,13 +194,7 @@ def update_profile(user_id: str, data: dict):
     store = _get_user_store(user_id)
     store["profile"].update(data)
     if _is_owner_user(user_id, store["profile"]):
-        store["subscription"] = {
-            "status": "pro",
-            "plan": "full",
-            "tier_name": "RECOMMENDED // FULL COACH",
-            "is_active": True,
-            "expires_at": "2030-12-31T23:59:59Z"
-        }
+        store["subscription"] = dict(_OWNER_SUBSCRIPTION)
         store["profile"]["subscription_tier"] = "pro"
     _persist_store()
     try:
@@ -281,28 +294,17 @@ def get_byok_key(user_id: str):
 
 def get_subscription(user_id: str) -> dict:
     store = _get_user_store(user_id)
-    is_owner = _is_owner_user(user_id, store.get("profile"))
     daily_used = get_daily_chat_count(user_id)
-    if is_owner:
+    if _is_owner_user(user_id, store.get("profile")):
         return {
-            "status": "pro",
-            "plan": "full",
-            "tier_name": "RECOMMENDED // FULL COACH",
-            "is_active": True,
+            **_OWNER_SUBSCRIPTION,
             "is_owner": True,
             "daily_chat_limit": None,
             "daily_chat_used": 0,
-            "features": {
-                "unlimited_chat": True,
-                "garmin_auto_ingest": True,
-                "cardiac_drift_alarms": True,
-                "macrocycle_planning": True
-            },
-            "expires_at": "2030-12-31T23:59:59Z"
+            "features": dict(_PRO_FEATURES),
         }
-    
-    byok_key = store.get("byok_api_key")
-    if byok_key:
+
+    if store.get("byok_api_key"):
         return {
             "status": "pro",
             "plan": "byok",
@@ -311,15 +313,10 @@ def get_subscription(user_id: str) -> dict:
             "is_byok": True,
             "daily_chat_limit": None,
             "daily_chat_used": daily_used,
-            "features": {
-                "unlimited_chat": True,
-                "garmin_auto_ingest": True,
-                "cardiac_drift_alarms": True,
-                "macrocycle_planning": True
-            },
-            "expires_at": "2099-12-31T23:59:59Z"
+            "features": dict(_PRO_FEATURES),
+            "expires_at": "2099-12-31T23:59:59Z",
         }
-        
+
     sub = store.get("subscription")
     if sub and sub.get("is_active") and sub.get("status") == "pro":
         return {
@@ -327,14 +324,9 @@ def get_subscription(user_id: str) -> dict:
             "tier_name": "RECOMMENDED // FULL COACH",
             "daily_chat_limit": None,
             "daily_chat_used": daily_used,
-            "features": {
-                "unlimited_chat": True,
-                "garmin_auto_ingest": True,
-                "cardiac_drift_alarms": True,
-                "macrocycle_planning": True
-            }
+            "features": dict(_PRO_FEATURES),
         }
-        
+
     return {
         "status": "free",
         "plan": "coach_free",
@@ -342,14 +334,8 @@ def get_subscription(user_id: str) -> dict:
         "is_active": False,
         "daily_chat_limit": 10,
         "daily_chat_used": daily_used,
-        "features": {
-            "unlimited_chat": False,
-            "garmin_auto_ingest": False,
-            "cardiac_drift_alarms": False,
-            "macrocycle_planning": False,
-            "deterministic_engine": True
-        },
-        "expires_at": None
+        "features": {**{k: False for k in _PRO_FEATURES}, "deterministic_engine": True},
+        "expires_at": None,
     }
 
 def set_subscription(user_id: str, plan: str = "monthly", order_id: str = None, payment_method: str = "qris") -> dict:
@@ -606,537 +592,143 @@ def get_race_course(user_id: str):
     return store.get("race_course")
 
 
+def _build_polyline(waypoints: list, steps_per_leg: int = 6) -> list:
+    """Interpolate straight polyline legs into dense GPS coordinates."""
+    pts = []
+    for p1, p2 in zip(waypoints, waypoints[1:]):
+        for t in range(steps_per_leg):
+            pts.append([
+                round(p1[0] + (p2[0] - p1[0]) * t / steps_per_leg, 6),
+                round(p1[1] + (p2[1] - p1[1]) * t / steps_per_leg, 6),
+            ])
+    pts.append(waypoints[-1])
+    return pts
+
+
+_OWNER_WAYPOINTS = {
+    "18k": (6, [
+        [-6.2185, 106.8025], [-6.2195, 106.8145], [-6.2225, 106.8130], [-6.2170, 106.8185],
+        [-6.2110, 106.8210], [-6.2025, 106.8228], [-6.1950, 106.8231], [-6.1878, 106.8236],
+        [-6.1812, 106.8239], [-6.1788, 106.8242], [-6.1755, 106.8220], [-6.1718, 106.8270],
+        [-6.1760, 106.8315], [-6.1800, 106.8280], [-6.1788, 106.8242], [-6.1878, 106.8236],
+        [-6.1950, 106.8231], [-6.2025, 106.8228], [-6.2110, 106.8210], [-6.2170, 106.8185],
+        [-6.2245, 106.8045], [-6.2230, 106.8020], [-6.2185, 106.8025],
+    ]),
+    "7k": (8, [
+        [-6.2185, 106.8025], [-6.2240, 106.7990], [-6.2275, 106.7975], [-6.2280, 106.7940],
+        [-6.2240, 106.7920], [-6.2135, 106.7985], [-6.2110, 106.8010], [-6.2135, 106.8075],
+        [-6.2155, 106.8055], [-6.2185, 106.8025],
+    ]),
+    "2k": (10, [
+        [-6.2183, 106.8018], [-6.2160, 106.8020], [-6.2165, 106.8040], [-6.2195, 106.8038],
+        [-6.2205, 106.8022], [-6.2195, 106.8015], [-6.2183, 106.8018],
+    ]),
+    "3k": (7, [
+        [-6.2245, 106.8045], [-6.2268, 106.8075], [-6.2248, 106.8095], [-6.2270, 106.8120],
+        [-6.2310, 106.8115], [-6.2335, 106.8130], [-6.2320, 106.8080], [-6.2295, 106.8055],
+        [-6.2245, 106.8045],
+    ]),
+}
+
+# (idx, title, wtype, dist_km, dur_s, started_at, avg_hr, max_hr, elev_m, load, pace, gap, ae, route_key, loc)
+_OWNER_WORKOUT_ROWS = [
+    (1, "Jakarta Running", "run", 18.0, 9282, "2026-11-08 04:35:39", 164, 185, 68.0, 1082, 8.59, 8.54, 0.71, "18k", "Gelora Bung Karno Senayan - Monas Corridor, Jakarta"),
+    (2, "Jakarta Running", "run", 7.0, 3596, "2026-11-03 18:20:01", 153, 172, 14.0, 359, 8.56, 8.53, 0.76, "7k", "Gelora Bung Karno Perimeter Loop, Jakarta"),
+    (3, "Jakarta Running", "run", 2.43, 2228, "2026-11-01 06:40:41", 105, 139, 10.0, 148, 15.28, 15.22, 0.62, "2k", "Stadion Utama GBK Ring 1 Track, Jakarta"),
+    (4, "Jakarta Running", "run", 3.31, 1876, "2026-10-31 06:08:54", 128, 158, 11.0, 125, 9.45, 9.4, 0.83, "3k", "Sudirman - SCBD Pedestrian Corridor, Jakarta"),
+    (5, "Strength", "strength", 0.0, 2326, "2026-10-27 08:24:19", 94, 122, 0, 155, "00:00", "00:00", None, None, None),
+    (6, "Strength", "strength", 0.0, 6360, "2026-10-27 02:23:25", 86, 122, 0, 424, "00:00", "00:00", None, None, None),
+    (7, "Jakarta - Jakarta Running Festival (5K)", "run", 5.0, 1699, "2026-10-24 05:15:13", 174, 199, 18.0, 198, 5.66, 5.61, 1.01, None, None),
+    (8, "Jakarta Running", "run", 6.0, 2696, "2026-10-21 06:56:24", 146, 183, 16.0, 269, 7.49, 7.45, 0.91, None, None),
+    (9, "Jakarta Running", "run", 5.32, 2376, "2026-10-18 06:30:14", 153, 180, 32.0, 237, 7.44, 7.35, 0.88, None, None),
+    (10, "Jakarta Running", "run", 5.0, 2227, "2026-10-17 06:44:34", 146, 170, 17.0, 222, 7.42, 7.37, 0.92, None, None),
+    (11, "Jakarta Running", "run", 0.11, 104, "2026-10-13 20:16:34", 127, 161, 1.0, 6, 15.76, 15.62, 0.5, None, None),
+    (12, "Jakarta Running", "run", 0.17, 63, "2026-10-13 20:14:10", 137, 144, 0, 4, 6.18, 6.18, 1.18, None, None),
+    (13, "Jakarta Running", "run", 0.35, 116, "2026-10-13 20:10:47", 154, 157, 1.0, 11, 5.52, 5.48, 1.18, None, None),
+    (14, "Jakarta Running", "run", 0.62, 211, "2026-10-13 20:02:06", 173, 186, 1.0, 24, 5.67, 5.65, 1.02, None, None),
+    (15, "Jakarta Running", "run", 0.17, 138, "2026-10-13 19:59:16", 148, 152, 2.0, 13, 13.53, 13.35, 0.5, None, None),
+    (16, "Jakarta Running", "run", 0.32, 145, "2026-10-13 19:53:48", 173, 188, 0, 16, 7.55, 7.55, 0.77, None, None),
+    (17, "Jakarta Running", "run", 0.94, 353, "2026-10-13 19:46:47", 139, 190, 1.0, 23, 6.26, 6.24, 1.15, None, None),
+    (18, "Jakarta Running", "run", 0.28, 100, "2026-10-13 19:43:42", 156, 162, 0, 10, 5.95, 5.95, 1.08, None, None),
+    (19, "Jakarta Running", "run", 3.05, 1011, "2026-10-13 19:24:50", 143, 156, 3.0, 67, 5.52, 5.51, 1.27, None, None),
+    (20, "Strength", "strength", 0.0, 2210, "2026-10-12 07:06:07", 107, 150, 0, 147, "00:00", "00:00", None, None, None),
+]
+
+
+def _mk_owner_workout(row: tuple) -> dict:
+    """Build normalized Garmin workout record from compact row tuple."""
+    idx, title, wtype, dist, dur, started, avg_hr, max_hr, elev, load, pace, gap, ae, rkey, loc = row
+    item = {
+        "id": f"w-garmin-rizky-{idx}",
+        "title": title,
+        "workout_type": wtype,
+        "distance_km": dist,
+        "duration_seconds": dur,
+        "started_at": started,
+        "avg_hr": avg_hr,
+        "max_hr": max_hr,
+        "elevation_gain_m": elev,
+        "source": "garmin_connect",
+        "activity_metrics": [{
+            "training_load": load,
+            "avg_pace_min_per_km": pace,
+            "grade_adjusted_pace": gap,
+            "aerobic_efficiency": ae,
+        }],
+    }
+    if rkey and rkey in _OWNER_WAYPOINTS:
+        steps, wps = _OWNER_WAYPOINTS[rkey]
+        item.update({
+            "start_lat": wps[0][0],
+            "start_lon": wps[0][1],
+            "location_name": loc,
+            "gps_route": _build_polyline(wps, steps),
+        })
+    return item
+
+
 def _ensure_seed_data():
     if OWNER_USER_ID in _USERS_DB:
         return
-    # Seed Account: Rizky Aryendi Gumilang (RECOMMENDED // FULL COACH & Garmin Synced)
-    uid_owner = "c698122d-1fe3-5620-820c-23682e4f844a"
-    if uid_owner not in _USERS_DB:
-        store_owner = _get_user_store(uid_owner)
-        store_owner["profile"] = {
-            "id": uid_owner,
-            "full_name": "Rizky Aryendi Gumilang",
-            "email": "rizkyaryendigumilang@gmail.com",
-            "sport_focus": "running",
-            "fitness_level": "advanced",
-            "weight_kg": 68.5,
-            "height_cm": 175,
-            "resting_hr": 61,
-            "max_hr": 192,
-            "lactate_threshold_hr": 168,
-            "target_race_name": "BTN Jakarta International Marathon (JAKIM) 2026",
-            "target_race_date": "2026-06-28",
-            "target_race_datetime": "2026-06-28T04:30:00",
-            "target_time": "05:30:00",
-            "target_pace": "07:49 /km",
-            "weekly_mileage_target_km": 60.0,
-            "subscription_tier": "pro",
-            "preferred_coach_tier": "pro",
-            "unit_preference": "metric",
-            "created_at": "2026-01-01T00:00:00Z"
-        }
-        
-        # Load user's BTN JAKIM 2026 Marathon GPX course
-        import os
-        from app.services.activity_parser import parse_gpx
-        gpx_path = os.path.join(os.path.dirname(__file__), "..", "..", "public", "gpx", "rute-marathon-btn-jakim-2026.gpx")
-        if os.path.exists(gpx_path):
-            try:
-                with open(gpx_path, "rb") as gf:
-                    parsed_gpx = parse_gpx(gf.read())
-                    store_owner["race_course"] = {
-                        "event_name": "BTN Jakarta International Marathon (JAKIM) 2026",
-                        "event_datetime": "2026-06-28T04:30:00",
-                        "target_time": "05:30:00",
-                        "target_pace": "07:49 /km",
-                        "filename": "rute-marathon-btn-jakim-2026.gpx",
-                        **parsed_gpx
-                    }
-            except Exception as eg:
-                pass
+    store_owner = _get_user_store(OWNER_USER_ID)
+    store_owner["profile"]["created_at"] = "2026-01-01T00:00:00Z"
 
-        store_owner["subscription"] = {
-            "status": "pro",
-            "plan": "full",
-            "tier_name": "RECOMMENDED // FULL COACH",
-            "is_active": True,
-            "expires_at": "2030-12-31T23:59:59Z"
-        }
-        store_owner["garmin_session"] = {
-            "email": "rizkyaryendigumilang@gmail.com",
-            "connected_at": "2026-11-09T17:13:00Z",
-            "is_active": True,
-            "session_data": {
-                "full_name": "Rizky Aryendi Gumilang",
-                "last_sync": "2026-11-09T17:13:00Z"
-            }
-        }
-        store_owner["garmin_health"] = [
-            {
-                "id": "gh-rizky-1",
-                "date": "2026-11-08",
-                "resting_heart_rate": 61,
-                "sleep_duration_seconds": 27720,
-                "sleep_score": 85,
-                "hrv_status": "Balanced",
-                "body_battery_highest": 88,
-                "source": "garmin_connect_direct",
-                "created_at": "2026-11-09T17:13:00Z"
-            }
-        ]
-        def _build_polyline(waypoints, steps_per_leg=6):
-            pts = []
-            for i in range(len(waypoints) - 1):
-                p1, p2 = waypoints[i], waypoints[i+1]
-                for t in range(steps_per_leg):
-                    pts.append([
-                        round(p1[0] + (p2[0] - p1[0]) * t / steps_per_leg, 6),
-                        round(p1[1] + (p2[1] - p1[1]) * t / steps_per_leg, 6)
-                    ])
-            pts.append(waypoints[-1])
-            return pts
+    # Load user's BTN JAKIM 2026 Marathon GPX course
+    from app.services.activity_parser import parse_gpx
+    gpx_path = os.path.join(os.path.dirname(__file__), "..", "..", "public", "gpx", "rute-marathon-btn-jakim-2026.gpx")
+    if os.path.exists(gpx_path):
+        try:
+            with open(gpx_path, "rb") as gf:
+                store_owner["race_course"] = {
+                    "event_name": "BTN Jakarta International Marathon (JAKIM) 2026",
+                    "event_datetime": "2026-06-28T04:30:00",
+                    "target_time": "05:30:00",
+                    "target_pace": "07:49 /km",
+                    "filename": "rute-marathon-btn-jakim-2026.gpx",
+                    **parse_gpx(gf.read()),
+                }
+        except Exception:
+            pass
 
-        _wp_18k = [
-            [-6.2185, 106.8025], [-6.2195, 106.8145], [-6.2225, 106.8130], [-6.2170, 106.8185],
-            [-6.2110, 106.8210], [-6.2025, 106.8228], [-6.1950, 106.8231], [-6.1878, 106.8236],
-            [-6.1812, 106.8239], [-6.1788, 106.8242], [-6.1755, 106.8220], [-6.1718, 106.8270],
-            [-6.1760, 106.8315], [-6.1800, 106.8280], [-6.1788, 106.8242], [-6.1878, 106.8236],
-            [-6.1950, 106.8231], [-6.2025, 106.8228], [-6.2110, 106.8210], [-6.2170, 106.8185],
-            [-6.2245, 106.8045], [-6.2230, 106.8020], [-6.2185, 106.8025]
-        ]
-        _wp_7k = [
-            [-6.2185, 106.8025], [-6.2240, 106.7990], [-6.2275, 106.7975], [-6.2280, 106.7940],
-            [-6.2240, 106.7920], [-6.2135, 106.7985], [-6.2110, 106.8010], [-6.2135, 106.8075],
-            [-6.2155, 106.8055], [-6.2185, 106.8025]
-        ]
-        _wp_2k = [
-            [-6.2183, 106.8018], [-6.2160, 106.8020], [-6.2165, 106.8040], [-6.2195, 106.8038],
-            [-6.2205, 106.8022], [-6.2195, 106.8015], [-6.2183, 106.8018]
-        ]
-        _wp_3k = [
-            [-6.2245, 106.8045], [-6.2268, 106.8075], [-6.2248, 106.8095], [-6.2270, 106.8120],
-            [-6.2310, 106.8115], [-6.2335, 106.8130], [-6.2320, 106.8080], [-6.2295, 106.8055],
-            [-6.2245, 106.8045]
-        ]
-
-        store_owner["actual_workouts"] = [
-            {
-                        "id": "w-garmin-rizky-1",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 18.0,
-                        "duration_seconds": 9282,
-                        "started_at": "2026-11-08 04:35:39",
-                        "avg_hr": 164,
-                        "max_hr": 185,
-                        "elevation_gain_m": 68.0,
-                        "source": "garmin_connect",
-                        "start_lat": -6.2185,
-                        "start_lon": 106.8025,
-                        "location_name": "Gelora Bung Karno Senayan - Monas Corridor, Jakarta",
-                        "gps_route": _build_polyline(_wp_18k, 6),
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 1082,
-                                                "avg_pace_min_per_km": 8.59,
-                                                "grade_adjusted_pace": 8.54,
-                                                "aerobic_efficiency": 0.71
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-2",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 7.0,
-                        "duration_seconds": 3596,
-                        "started_at": "2026-11-03 18:20:01",
-                        "avg_hr": 153,
-                        "max_hr": 172,
-                        "elevation_gain_m": 14.0,
-                        "source": "garmin_connect",
-                        "start_lat": -6.2185,
-                        "start_lon": 106.8025,
-                        "location_name": "Gelora Bung Karno Perimeter Loop, Jakarta",
-                        "gps_route": _build_polyline(_wp_7k, 8),
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 359,
-                                                "avg_pace_min_per_km": 8.56,
-                                                "grade_adjusted_pace": 8.53,
-                                                "aerobic_efficiency": 0.76
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-3",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 2.43,
-                        "duration_seconds": 2228,
-                        "started_at": "2026-11-01 06:40:41",
-                        "avg_hr": 105,
-                        "max_hr": 139,
-                        "elevation_gain_m": 10.0,
-                        "source": "garmin_connect",
-                        "start_lat": -6.2183,
-                        "start_lon": 106.8018,
-                        "location_name": "Stadion Utama GBK Ring 1 Track, Jakarta",
-                        "gps_route": _build_polyline(_wp_2k, 10),
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 148,
-                                                "avg_pace_min_per_km": 15.28,
-                                                "grade_adjusted_pace": 15.22,
-                                                "aerobic_efficiency": 0.62
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-4",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 3.31,
-                        "duration_seconds": 1876,
-                        "started_at": "2026-10-31 06:08:54",
-                        "avg_hr": 128,
-                        "max_hr": 158,
-                        "elevation_gain_m": 11.0,
-                        "source": "garmin_connect",
-                        "start_lat": -6.2245,
-                        "start_lon": 106.8045,
-                        "location_name": "Sudirman - SCBD Pedestrian Corridor, Jakarta",
-                        "gps_route": _build_polyline(_wp_3k, 7),
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 125,
-                                                "avg_pace_min_per_km": 9.45,
-                                                "grade_adjusted_pace": 9.4,
-                                                "aerobic_efficiency": 0.83
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-5",
-                        "title": "Strength",
-                        "workout_type": "strength",
-                        "distance_km": 0.0,
-                        "duration_seconds": 2326,
-                        "started_at": "2026-10-27 08:24:19",
-                        "avg_hr": 94,
-                        "max_hr": 122,
-                        "elevation_gain_m": 0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 155,
-                                                "avg_pace_min_per_km": "00:00",
-                                                "grade_adjusted_pace": "00:00",
-                                                "aerobic_efficiency": None
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-6",
-                        "title": "Strength",
-                        "workout_type": "strength",
-                        "distance_km": 0.0,
-                        "duration_seconds": 6360,
-                        "started_at": "2026-10-27 02:23:25",
-                        "avg_hr": 86,
-                        "max_hr": 122,
-                        "elevation_gain_m": 0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 424,
-                                                "avg_pace_min_per_km": "00:00",
-                                                "grade_adjusted_pace": "00:00",
-                                                "aerobic_efficiency": None
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-7",
-                        "title": "Jakarta - Jakarta Running Festival (5K)",
-                        "workout_type": "run",
-                        "distance_km": 5.0,
-                        "duration_seconds": 1699,
-                        "started_at": "2026-10-24 05:15:13",
-                        "avg_hr": 174,
-                        "max_hr": 199,
-                        "elevation_gain_m": 18.0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 198,
-                                                "avg_pace_min_per_km": 5.66,
-                                                "grade_adjusted_pace": 5.61,
-                                                "aerobic_efficiency": 1.01
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-8",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 6.0,
-                        "duration_seconds": 2696,
-                        "started_at": "2026-10-21 06:56:24",
-                        "avg_hr": 146,
-                        "max_hr": 183,
-                        "elevation_gain_m": 16.0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 269,
-                                                "avg_pace_min_per_km": 7.49,
-                                                "grade_adjusted_pace": 7.45,
-                                                "aerobic_efficiency": 0.91
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-9",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 5.32,
-                        "duration_seconds": 2376,
-                        "started_at": "2026-10-18 06:30:14",
-                        "avg_hr": 153,
-                        "max_hr": 180,
-                        "elevation_gain_m": 32.0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 237,
-                                                "avg_pace_min_per_km": 7.44,
-                                                "grade_adjusted_pace": 7.35,
-                                                "aerobic_efficiency": 0.88
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-10",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 5.0,
-                        "duration_seconds": 2227,
-                        "started_at": "2026-10-17 06:44:34",
-                        "avg_hr": 146,
-                        "max_hr": 170,
-                        "elevation_gain_m": 17.0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 222,
-                                                "avg_pace_min_per_km": 7.42,
-                                                "grade_adjusted_pace": 7.37,
-                                                "aerobic_efficiency": 0.92
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-11",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 0.11,
-                        "duration_seconds": 104,
-                        "started_at": "2026-10-13 20:16:34",
-                        "avg_hr": 127,
-                        "max_hr": 161,
-                        "elevation_gain_m": 1.0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 6,
-                                                "avg_pace_min_per_km": 15.76,
-                                                "grade_adjusted_pace": 15.62,
-                                                "aerobic_efficiency": 0.5
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-12",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 0.17,
-                        "duration_seconds": 63,
-                        "started_at": "2026-10-13 20:14:10",
-                        "avg_hr": 137,
-                        "max_hr": 144,
-                        "elevation_gain_m": 0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 4,
-                                                "avg_pace_min_per_km": 6.18,
-                                                "grade_adjusted_pace": 6.18,
-                                                "aerobic_efficiency": 1.18
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-13",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 0.35,
-                        "duration_seconds": 116,
-                        "started_at": "2026-10-13 20:10:47",
-                        "avg_hr": 154,
-                        "max_hr": 157,
-                        "elevation_gain_m": 1.0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 11,
-                                                "avg_pace_min_per_km": 5.52,
-                                                "grade_adjusted_pace": 5.48,
-                                                "aerobic_efficiency": 1.18
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-14",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 0.62,
-                        "duration_seconds": 211,
-                        "started_at": "2026-10-13 20:02:06",
-                        "avg_hr": 173,
-                        "max_hr": 186,
-                        "elevation_gain_m": 1.0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 24,
-                                                "avg_pace_min_per_km": 5.67,
-                                                "grade_adjusted_pace": 5.65,
-                                                "aerobic_efficiency": 1.02
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-15",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 0.17,
-                        "duration_seconds": 138,
-                        "started_at": "2026-10-13 19:59:16",
-                        "avg_hr": 148,
-                        "max_hr": 152,
-                        "elevation_gain_m": 2.0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 13,
-                                                "avg_pace_min_per_km": 13.53,
-                                                "grade_adjusted_pace": 13.35,
-                                                "aerobic_efficiency": 0.5
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-16",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 0.32,
-                        "duration_seconds": 145,
-                        "started_at": "2026-10-13 19:53:48",
-                        "avg_hr": 173,
-                        "max_hr": 188,
-                        "elevation_gain_m": 0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 16,
-                                                "avg_pace_min_per_km": 7.55,
-                                                "grade_adjusted_pace": 7.55,
-                                                "aerobic_efficiency": 0.77
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-17",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 0.94,
-                        "duration_seconds": 353,
-                        "started_at": "2026-10-13 19:46:47",
-                        "avg_hr": 139,
-                        "max_hr": 190,
-                        "elevation_gain_m": 1.0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 23,
-                                                "avg_pace_min_per_km": 6.26,
-                                                "grade_adjusted_pace": 6.24,
-                                                "aerobic_efficiency": 1.15
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-18",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 0.28,
-                        "duration_seconds": 100,
-                        "started_at": "2026-10-13 19:43:42",
-                        "avg_hr": 156,
-                        "max_hr": 162,
-                        "elevation_gain_m": 0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 10,
-                                                "avg_pace_min_per_km": 5.95,
-                                                "grade_adjusted_pace": 5.95,
-                                                "aerobic_efficiency": 1.08
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-19",
-                        "title": "Jakarta Running",
-                        "workout_type": "run",
-                        "distance_km": 3.05,
-                        "duration_seconds": 1011,
-                        "started_at": "2026-10-13 19:24:50",
-                        "avg_hr": 143,
-                        "max_hr": 156,
-                        "elevation_gain_m": 3.0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 67,
-                                                "avg_pace_min_per_km": 5.52,
-                                                "grade_adjusted_pace": 5.51,
-                                                "aerobic_efficiency": 1.27
-                                    }
-                        ]
-            },
-            {
-                        "id": "w-garmin-rizky-20",
-                        "title": "Strength",
-                        "workout_type": "strength",
-                        "distance_km": 0.0,
-                        "duration_seconds": 2210,
-                        "started_at": "2026-10-12 07:06:07",
-                        "avg_hr": 107,
-                        "max_hr": 150,
-                        "elevation_gain_m": 0,
-                        "source": "garmin_connect",
-                        "activity_metrics": [
-                                    {
-                                                "training_load": 147,
-                                                "avg_pace_min_per_km": "00:00",
-                                                "grade_adjusted_pace": "00:00",
-                                                "aerobic_efficiency": None
-                                    }
-                        ]
-            }
-]
+    store_owner["subscription"] = dict(_OWNER_SUBSCRIPTION)
+    store_owner["garmin_session"] = {
+        "email": OWNER_EMAIL,
+        "connected_at": "2026-11-09T17:13:00Z",
+        "is_active": True,
+        "session_data": {"full_name": OWNER_NAME, "last_sync": "2026-11-09T17:13:00Z"},
+    }
+    store_owner["garmin_health"] = [{
+        "id": "gh-rizky-1",
+        "date": "2026-11-08",
+        "resting_heart_rate": 61,
+        "sleep_duration_seconds": 27720,
+        "sleep_score": 85,
+        "hrv_status": "Balanced",
+        "body_battery_highest": 88,
+        "source": "garmin_connect_direct",
+        "created_at": "2026-11-09T17:13:00Z",
+    }]
+    store_owner["actual_workouts"] = [_mk_owner_workout(r) for r in _OWNER_WORKOUT_ROWS]
 
 
 def get_all_athletes_summary():
@@ -1461,75 +1053,46 @@ def set_strava_integration(user_id: str, data: dict):
 
 # ── Running Shoe Mileage & Wear Alert ──────────────────────────────────
 
-DEFAULT_DEMO_SHOES = [
-    {
-        "id": "shoe_nike_vp3",
-        "brand": "Nike",
-        "model": "Vaporfly 3",
-        "nickname": "Race Day Super Shoe",
-        "shoe_type": "race_carbon",
-        "max_km": 400.0,
-        "current_km": 142.5,
-        "wear_pct": 35.6,
-        "status": "OPTIMAL",
-        "is_default": False,
-        "is_retired": False,
-        "purchase_date": "2026-06-15"
-    },
-    {
-        "id": "shoe_asics_nb4",
-        "brand": "Asics",
-        "model": "Novablast 4",
-        "nickname": "Daily Trainer & Easy Run",
-        "shoe_type": "daily_trainer",
-        "max_km": 800.0,
-        "current_km": 510.0,
-        "wear_pct": 63.8,
-        "status": "OPTIMAL",
-        "is_default": True,
-        "is_retired": False,
-        "purchase_date": "2026-03-10"
-    },
-    {
-        "id": "shoe_saucony_es4",
-        "brand": "Saucony",
-        "model": "Endorphin Speed 4",
-        "nickname": "Tempo & Long Run Partner",
-        "shoe_type": "tempo_nylon",
-        "max_km": 750.0,
-        "current_km": 680.0,
-        "wear_pct": 90.7,
-        "status": "REPLACE_RECOMMENDED",
-        "is_default": False,
-        "is_retired": False,
-        "purchase_date": "2025-11-20"
+def _compute_shoe_wear(current_km: float, max_km: float) -> tuple:
+    """Return (wear_pct, status) using deterministic mileage thresholds."""
+    pct = round((current_km / max(1.0, max_km)) * 100.0, 1)
+    if pct >= 90.0:
+        return pct, "REPLACE_RECOMMENDED"
+    if pct >= 70.0:
+        return pct, "AGING"
+    return pct, ("OPTIMAL" if pct >= 30.0 else "PRISTINE")
+
+
+def _mk_shoe(sid: str, brand: str, model: str, nickname: str, stype: str, max_km: float, cur_km: float, is_default: bool, purchased: str) -> dict:
+    wear_pct, status = _compute_shoe_wear(cur_km, max_km)
+    return {
+        "id": sid, "brand": brand, "model": model, "nickname": nickname,
+        "shoe_type": stype, "max_km": max_km, "current_km": cur_km,
+        "wear_pct": wear_pct, "status": status, "is_default": is_default,
+        "is_retired": False, "purchase_date": purchased,
     }
+
+
+DEFAULT_DEMO_SHOES = [
+    _mk_shoe("shoe_nike_vp3", "Nike", "Vaporfly 3", "Race Day Super Shoe", "race_carbon", 400.0, 142.5, False, "2026-06-15"),
+    _mk_shoe("shoe_asics_nb4", "Asics", "Novablast 4", "Daily Trainer & Easy Run", "daily_trainer", 800.0, 510.0, True, "2026-03-10"),
+    _mk_shoe("shoe_saucony_es4", "Saucony", "Endorphin Speed 4", "Tempo & Long Run Partner", "tempo_nylon", 750.0, 680.0, False, "2025-11-20"),
 ]
 
 def get_running_shoes(user_id: str) -> list:
     store = _get_user_store(user_id)
-    if "running_shoes" not in store or not store["running_shoes"]:
-        import copy
-        store["running_shoes"] = copy.deepcopy(DEFAULT_DEMO_SHOES)
+    if not store.get("running_shoes"):
+        store["running_shoes"] = [dict(s) for s in DEFAULT_DEMO_SHOES]
     return store["running_shoes"]
 
 def save_running_shoe(user_id: str, shoe: dict) -> dict:
     store = _get_user_store(user_id)
     shoes = get_running_shoes(user_id)
     shoe_id = shoe.get("id") or f"shoe_{int(datetime.now(timezone.utc).timestamp())}"
-    
+
     max_km = float(shoe.get("max_km") or 750.0)
-    current_km = float(shoe.get("current_km") or 0.0)
-    wear_pct = round((current_km / max(1.0, max_km)) * 100.0, 1)
-    
-    if wear_pct >= 90.0:
-        status = "REPLACE_RECOMMENDED"
-    elif wear_pct >= 70.0:
-        status = "AGING"
-    elif wear_pct >= 30.0:
-        status = "OPTIMAL"
-    else:
-        status = "PRISTINE"
+    current_km = round(float(shoe.get("current_km") or 0.0), 1)
+    wear_pct, status = _compute_shoe_wear(current_km, max_km)
 
     shoe_record = {
         "id": shoe_id,
@@ -1538,35 +1101,29 @@ def save_running_shoe(user_id: str, shoe: dict) -> dict:
         "nickname": shoe.get("nickname", "My Running Shoe"),
         "shoe_type": shoe.get("shoe_type", "daily_trainer"),
         "max_km": max_km,
-        "current_km": round(current_km, 1),
+        "current_km": current_km,
         "wear_pct": wear_pct,
         "status": status,
         "is_default": bool(shoe.get("is_default", False)),
         "is_retired": bool(shoe.get("is_retired", False)),
         "updated_at": datetime.now(timezone.utc).isoformat()
     }
-    
-    # If is_default, clear default on other shoes
+
     if shoe_record["is_default"]:
         for s in shoes:
             s["is_default"] = False
 
-    # Check existing
-    found = False
-    for i, s in enumerate(shoes):
-        if s["id"] == shoe_id:
-            shoes[i] = shoe_record
-            found = True
-            break
-    if not found:
+    idx = next((i for i, s in enumerate(shoes) if s["id"] == shoe_id), None)
+    if idx is not None:
+        shoes[idx] = shoe_record
+    else:
         shoes.insert(0, shoe_record)
 
     store["running_shoes"] = shoes
     return shoe_record
 
 def retire_running_shoe(user_id: str, shoe_id: str) -> bool:
-    shoes = get_running_shoes(user_id)
-    for s in shoes:
+    for s in get_running_shoes(user_id):
         if s["id"] == shoe_id:
             s["is_retired"] = True
             s["status"] = "RETIRED"
@@ -1574,15 +1131,10 @@ def retire_running_shoe(user_id: str, shoe_id: str) -> bool:
     return False
 
 def add_shoe_mileage(user_id: str, shoe_id: str, distance_km: float) -> dict:
-    shoes = get_running_shoes(user_id)
-    for s in shoes:
+    for s in get_running_shoes(user_id):
         if s["id"] == shoe_id and not s.get("is_retired", False):
             s["current_km"] = round(s["current_km"] + distance_km, 1)
-            s["wear_pct"] = round((s["current_km"] / max(1.0, s["max_km"])) * 100.0, 1)
-            if s["wear_pct"] >= 90.0:
-                s["status"] = "REPLACE_RECOMMENDED"
-            elif s["wear_pct"] >= 70.0:
-                s["status"] = "AGING"
+            s["wear_pct"], s["status"] = _compute_shoe_wear(s["current_km"], s["max_km"])
             return s
     return {}
 

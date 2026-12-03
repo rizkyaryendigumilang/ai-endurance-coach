@@ -212,238 +212,91 @@ class WeeklyCalendarService:
     def _get_weekly_template(sport: str, weekly_volume: float, lactate_hr: int) -> List[Dict]:
         """Provides polarized 7-day workout architecture based on endurance science."""
         vol = max(30.0, min(weekly_volume, 90.0))
+        hr = lambda lo, hi: f"{lactate_hr + lo} – {lactate_hr + hi} bpm"
+        fields = (
+            "sport", "workout_type", "title", "category", "intensity_zone",
+            "target_hr_range", "distance_km", "duration_min", "target_pace",
+            "warmup", "main_set", "cooldown", "fueling_guidance", "ai_coach_rationale",
+        )
 
-        if sport in ("cycling", "bike"):
-            return [
-                {
-                    "sport": "cycling",
-                    "workout_type": "spin",
-                    "title": "Zone 2 Flush & Cadence Spin",
-                    "category": "Aerobic Base",
-                    "intensity_zone": "Z2 (Aerobic Endurance)",
-                    "target_hr_range": f"{lactate_hr - 35} – {lactate_hr - 22} bpm",
-                    "distance_km": round(vol * 0.7, 1),
-                    "duration_min": 60,
-                    "target_pace": "26.5 km/h",
-                    "warmup": "10m spinning ringan 85-90 RPM",
-                    "main_set": "40m Z2 steady power, kadens 90-95 RPM konstan",
-                    "cooldown": "10m easy spin 80 RPM",
-                    "fueling_guidance": "Air mineral 500ml + 1 botol elektrolit",
-                    "ai_coach_rationale": "Pembersihan residu metabolik akhir pekan tanpa menambah beban sistem saraf pusat (CNS)."
-                },
-                {
-                    "sport": "cycling",
-                    "workout_type": "intervals",
-                    "title": "Sweet Spot 4x8min Climbs",
-                    "category": "Quality",
-                    "intensity_zone": "Z4 (Sub-Threshold)",
-                    "target_hr_range": f"{lactate_hr - 8} – {lactate_hr + 2} bpm",
-                    "distance_km": round(vol * 0.85, 1),
-                    "duration_min": 75,
-                    "target_pace": "29.0 km/h",
-                    "warmup": "15m progresif Z1 ke Z3",
-                    "main_set": "4 x (8m Sweet Spot @ 88-94% FTP / HR, 3m recovery spin)",
-                    "cooldown": "12m Z1 spinning santai",
-                    "fueling_guidance": "60g karbohidrat per jam (1 energy bar + isotonic)",
-                    "ai_coach_rationale": "Meningkatkan daya tahan ambang laktat fungsional dan efisiensi biomekanik kayuhan."
-                },
-                {
-                    "sport": "recovery",
-                    "workout_type": "mobility",
-                    "title": "Active Mobility & Hip Flexor Care",
-                    "category": "Recovery",
-                    "intensity_zone": "Z1 (Recovery)",
-                    "target_hr_range": "< 115 bpm",
-                    "distance_km": 0.0,
-                    "duration_min": 35,
-                    "target_pace": "N/A",
-                    "warmup": "Pernapasan diafragma 5 menit",
-                    "main_set": "Peregangan statis psoas, glute foam rolling, thoracic spine extension",
-                    "cooldown": "Savasana / relaksasi otot",
-                    "fueling_guidance": "Asupan protein 25g + hidrasi air kelapa",
-                    "ai_coach_rationale": "Mencegah kontraktur otot pinggul akibat posisi agresif aero-bar berkepanjangan."
-                },
-                {
-                    "sport": "cycling",
-                    "workout_type": "tempo",
-                    "title": "Tempo Cruise & Fast Pedaling",
-                    "category": "Aerobic Build",
-                    "intensity_zone": "Z3 (Tempo)",
-                    "target_hr_range": f"{lactate_hr - 20} – {lactate_hr - 10} bpm",
-                    "distance_km": round(vol * 0.9, 1),
-                    "duration_min": 70,
-                    "target_pace": "28.0 km/h",
-                    "warmup": "12m Z1-Z2",
-                    "main_set": "3 x 12m Z3 tempo diselingi 3x30 detik fast pedal 105 RPM",
-                    "cooldown": "10m easy spin",
-                    "fueling_guidance": "1 botol minuman karbohidrat (40g)",
-                    "ai_coach_rationale": "Melatih kapasitas aerobik intermediat dan kelincahan neuromuskular."
-                },
-                {
-                    "sport": "recovery",
-                    "workout_type": "rest",
-                    "title": "Complete Rest & Glycogen Pre-Load",
-                    "category": "Rest",
-                    "intensity_zone": "Z1 (Rest)",
-                    "target_hr_range": "Baseline RHR",
-                    "distance_km": 0.0,
-                    "duration_min": 0,
-                    "target_pace": "N/A",
-                    "warmup": "Tidak ada aktivitas fisik berat",
-                    "main_set": "Istirahat total, pemulihan glikogen",
-                    "cooldown": "Tidur malam minimal 8 jam",
-                    "fueling_guidance": "Pola makan karbohidrat kompleks tinggi serat",
-                    "ai_coach_rationale": "Superkompensasi glikogen sebelum long ride akhir pekan."
-                },
-                {
-                    "sport": "cycling",
-                    "workout_type": "long_ride",
-                    "title": "Progressive Endurance Century Simulation",
-                    "category": "Long Run",
-                    "intensity_zone": "Z2-Z3 (Endurance)",
-                    "target_hr_range": f"{lactate_hr - 30} – {lactate_hr - 12} bpm",
-                    "distance_km": round(vol * 1.6, 1),
-                    "duration_min": 150,
-                    "target_pace": "27.5 km/h",
-                    "warmup": "20m adaptasi bertahap",
-                    "main_set": "100m Z2 aerobik konstan, 30m terakhir dorongan progresif Z3",
-                    "cooldown": "15m spin ringan",
-                    "fueling_guidance": "75g karbo/jam (gel + biskuit oat + elektrolit 750ml/jam)",
-                    "ai_coach_rationale": "Sesi kunci penyesuaian metabolisme oksidasi lemak untuk jarak ultra."
-                },
-                {
-                    "sport": "cycling",
-                    "workout_type": "recovery_spin",
-                    "title": "Easy Recovery Spin & Coffee Ride",
-                    "category": "Recovery",
-                    "intensity_zone": "Z1 (Active Recovery)",
-                    "target_hr_range": "< 125 bpm",
-                    "distance_km": round(vol * 0.4, 1),
-                    "duration_min": 45,
-                    "target_pace": "22.0 km/h",
-                    "warmup": "5m",
-                    "main_set": "35m santai gear ringan",
-                    "cooldown": "5m",
-                    "fueling_guidance": "Hidrasi air putih dan makanan seimbang",
-                    "ai_coach_rationale": "Melancarkan sirkulasi kapiler tanpa menambah stres struktural."
-                }
-            ]
-
-        # Default: Running Polarized Plan (80% Easy, 20% Quality)
-        return [
-            {
-                "sport": "run",
-                "workout_type": "easy_run",
-                "title": "Zone 2 Aerobic Foundation Run",
-                "category": "Aerobic Base",
-                "intensity_zone": "Z2 (Aerobic Base)",
-                "target_hr_range": f"{lactate_hr - 32} – {lactate_hr - 18} bpm",
-                "distance_km": round(vol * 0.16, 1),
-                "duration_min": 45,
-                "target_pace": "05:45 min/km",
-                "warmup": "1 km pemanasan jalan cepat & dynamic lunges",
-                "main_set": "Lari santai ritme konstan. Wajib mampu berbicara dalam kalimat penuh.",
-                "cooldown": "500m jalan santai + peregangan betis",
-                "fueling_guidance": "Minum air 300ml sebelum mulai, tidak perlu gel",
-                "ai_coach_rationale": "Merangsang biogenesis mitokondria dan memperluas kapasitas jaringan kapiler aerobik."
-            },
-            {
-                "sport": "run",
-                "workout_type": "intervals",
-                "title": "Lactate Threshold 5x1000m Cruise",
-                "category": "Quality",
-                "intensity_zone": "Z4 (Threshold)",
-                "target_hr_range": f"{lactate_hr - 5} – {lactate_hr + 3} bpm",
-                "distance_km": round(vol * 0.20, 1),
-                "duration_min": 55,
-                "target_pace": "04:15 min/km",
-                "warmup": "2 km lari Z1-Z2 + 4x 60m ABC drills",
-                "main_set": "5 x 1000m pada pace ambang laktat (RPE 7.5/10), jeda istirahat 90 detik joging santai",
-                "cooldown": "1.5 km lari pendinginan sangat lambat",
-                "fueling_guidance": "1 energy gel 15 menit sebelum sesi utama",
-                "ai_coach_rationale": "Meningkatkan kemampuan tubuh mendaur ulang asam laktat menjadi energi pada kecepatan kompetitif."
-            },
-            {
-                "sport": "recovery",
-                "workout_type": "mobility",
-                "title": "Active Mobility & Deep Core Stability",
-                "category": "Recovery",
-                "intensity_zone": "Z1 (Recovery)",
-                "target_hr_range": "< 110 bpm",
-                "distance_km": 0.0,
-                "duration_min": 35,
-                "target_pace": "N/A",
-                "warmup": "Cat-cow pose 10 repetisi",
-                "main_set": "Plank 3x45s, single-leg glute bridge 3x12, foam roll IT band & quadriceps",
-                "cooldown": "Peregangan pasif hamstring & pergelangan kaki",
-                "fueling_guidance": "Air mineral 1L + konsumsi magnesium untuk relaksasi otot",
-                "ai_coach_rationale": "Menurunkan kekakuan fasia dan memperkuat postur pelvis agar terhindar dari cedera lari."
-            },
-            {
-                "sport": "run",
-                "workout_type": "tempo",
-                "title": "Aerobic Build + 6 Neuromuscular Strides",
-                "category": "Aerobic Build",
-                "intensity_zone": "Z2-Z3 (Steady)",
-                "target_hr_range": f"{lactate_hr - 22} – {lactate_hr - 10} bpm",
-                "distance_km": round(vol * 0.18, 1),
-                "duration_min": 50,
-                "target_pace": "05:20 min/km",
-                "warmup": "1 km easy",
-                "main_set": "Sesi steady Z2-Z3, ditutup dengan 6 x 100m akselerasi mulus (strides) fokus dorongan kaki",
-                "cooldown": "1 km pendinginan",
-                "fueling_guidance": "Elektrolit ringan pasca latihan",
-                "ai_coach_rationale": "Aktivasi unit motorik serat otot cepat tanpa menghasilkan kelelahan asam laktat berlebih."
-            },
-            {
-                "sport": "recovery",
-                "workout_type": "rest",
-                "title": "Rest Day & Sleep Optimization",
-                "category": "Rest",
-                "intensity_zone": "Z1 (Rest)",
-                "target_hr_range": "Baseline RHR",
-                "distance_km": 0.0,
-                "duration_min": 0,
-                "target_pace": "N/A",
-                "warmup": "Istirahat",
-                "main_set": "Bebas dari beban lari mekanik",
-                "cooldown": "Tidur malam 8 jam penuh",
-                "fueling_guidance": "Asupan karbohidrat kompleks berkualitas tinggi",
-                "ai_coach_rationale": "Memberikan jendela waktu bagi sintesis protein otot sebelum volume terbesar akhir pekan."
-            },
-            {
-                "sport": "run",
-                "workout_type": "long_run",
-                "title": "Key Progressive Long Run",
-                "category": "Long Run",
-                "intensity_zone": "Z2-Z3 (Progressive)",
-                "target_hr_range": f"{lactate_hr - 28} – {lactate_hr - 8} bpm",
-                "distance_km": round(vol * 0.38, 1),
-                "duration_min": 115,
-                "target_pace": "05:35 min/km",
-                "warmup": "2 km pertama sangat lambat untuk membangun aliran darah",
-                "main_set": "Volume aerobik panjang stabil. 3 km terakhir tingkatkan kecepatan menuju race pace.",
-                "cooldown": "1 km jalan santai",
-                "fueling_guidance": "1 energy gel setiap 40-45 menit + 150ml air mineral secara berkala",
-                "ai_coach_rationale": "Sesi puncak adaptasi ketahanan kardiorespirasi dan efisiensi pembakaran lemak sebagai bahan bakar utama."
-            },
-            {
-                "sport": "recovery",
-                "workout_type": "active_walk",
-                "title": "Cross-Training / Gentle Flush Walk",
-                "category": "Recovery",
-                "intensity_zone": "Z1 (Active Recovery)",
-                "target_hr_range": "< 120 bpm",
-                "distance_km": round(vol * 0.08, 1),
-                "duration_min": 40,
-                "target_pace": "09:00 min/km",
-                "warmup": "Jalan santai santai",
-                "main_set": "Jalan santai di taman atau berenang ringan",
-                "cooldown": "Peregangan statis",
-                "fueling_guidance": "Hidrasi seimbang & makanan tinggi mikronutrien",
-                "ai_coach_rationale": "Memompa aliran limfatik untuk mempercepat pembuangan sisa pembakaran lari jarak jauh kemarin."
-            }
+        cycling_rows = [
+            ("cycling", "spin", "Zone 2 Flush & Cadence Spin", "Aerobic Base", "Z2 (Aerobic Endurance)",
+             hr(-35, -22), round(vol * 0.7, 1), 60, "26.5 km/h",
+             "10m spinning ringan 85-90 RPM", "40m Z2 steady power, kadens 90-95 RPM konstan", "10m easy spin 80 RPM",
+             "Air mineral 500ml + 1 botol elektrolit",
+             "Pembersihan residu metabolik akhir pekan tanpa menambah beban sistem saraf pusat (CNS)."),
+            ("cycling", "intervals", "Sweet Spot 4x8min Climbs", "Quality", "Z4 (Sub-Threshold)",
+             hr(-8, 2), round(vol * 0.85, 1), 75, "29.0 km/h",
+             "15m progresif Z1 ke Z3", "4 x (8m Sweet Spot @ 88-94% FTP / HR, 3m recovery spin)", "12m Z1 spinning santai",
+             "60g karbohidrat per jam (1 energy bar + isotonic)",
+             "Meningkatkan daya tahan ambang laktat fungsional dan efisiensi biomekanik kayuhan."),
+            ("recovery", "mobility", "Active Mobility & Hip Flexor Care", "Recovery", "Z1 (Recovery)",
+             "< 115 bpm", 0.0, 35, "N/A",
+             "Pernapasan diafragma 5 menit", "Peregangan statis psoas, glute foam rolling, thoracic spine extension", "Savasana / relaksasi otot",
+             "Asupan protein 25g + hidrasi air kelapa",
+             "Mencegah kontraktur otot pinggul akibat posisi agresif aero-bar berkepanjangan."),
+            ("cycling", "tempo", "Tempo Cruise & Fast Pedaling", "Aerobic Build", "Z3 (Tempo)",
+             hr(-20, -10), round(vol * 0.9, 1), 70, "28.0 km/h",
+             "12m Z1-Z2", "3 x 12m Z3 tempo diselingi 3x30 detik fast pedal 105 RPM", "10m easy spin",
+             "1 botol minuman karbohidrat (40g)",
+             "Melatih kapasitas aerobik intermediat dan kelincahan neuromuskular."),
+            ("recovery", "rest", "Complete Rest & Glycogen Pre-Load", "Rest", "Z1 (Rest)",
+             "Baseline RHR", 0.0, 0, "N/A",
+             "Tidak ada aktivitas fisik berat", "Istirahat total, pemulihan glikogen", "Tidur malam minimal 8 jam",
+             "Pola makan karbohidrat kompleks tinggi serat",
+             "Superkompensasi glikogen sebelum long ride akhir pekan."),
+            ("cycling", "long_ride", "Progressive Endurance Century Simulation", "Long Run", "Z2-Z3 (Endurance)",
+             hr(-30, -12), round(vol * 1.6, 1), 150, "27.5 km/h",
+             "20m adaptasi bertahap", "100m Z2 aerobik konstan, 30m terakhir dorongan progresif Z3", "15m spin ringan",
+             "75g karbo/jam (gel + biskuit oat + elektrolit 750ml/jam)",
+             "Sesi kunci penyesuaian metabolisme oksidasi lemak untuk jarak ultra."),
+            ("cycling", "recovery_spin", "Easy Recovery Spin & Coffee Ride", "Recovery", "Z1 (Active Recovery)",
+             "< 125 bpm", round(vol * 0.4, 1), 45, "22.0 km/h",
+             "5m", "35m santai gear ringan", "5m",
+             "Hidrasi air putih dan makanan seimbang",
+             "Melancarkan sirkulasi kapiler tanpa menambah stres struktural."),
         ]
+
+        running_rows = [
+            ("run", "easy_run", "Zone 2 Aerobic Foundation Run", "Aerobic Base", "Z2 (Aerobic Base)",
+             hr(-32, -18), round(vol * 0.16, 1), 45, "05:45 min/km",
+             "1 km pemanasan jalan cepat & dynamic lunges", "Lari santai ritme konstan. Wajib mampu berbicara dalam kalimat penuh.", "500m jalan santai + peregangan betis",
+             "Minum air 300ml sebelum mulai, tidak perlu gel",
+             "Merangsang biogenesis mitokondria dan memperluas kapasitas jaringan kapiler aerobik."),
+            ("run", "intervals", "Lactate Threshold 5x1000m Cruise", "Quality", "Z4 (Threshold)",
+             hr(-5, 3), round(vol * 0.20, 1), 55, "04:15 min/km",
+             "2 km lari Z1-Z2 + 4x 60m ABC drills", "5 x 1000m pada pace ambang laktat (RPE 7.5/10), jeda istirahat 90 detik joging santai", "1.5 km lari pendinginan sangat lambat",
+             "1 energy gel 15 menit sebelum sesi utama",
+             "Meningkatkan kemampuan tubuh mendaur ulang asam laktat menjadi energi pada kecepatan kompetitif."),
+            ("recovery", "mobility", "Active Mobility & Deep Core Stability", "Recovery", "Z1 (Recovery)",
+             "< 110 bpm", 0.0, 35, "N/A",
+             "Cat-cow pose 10 repetisi", "Plank 3x45s, single-leg glute bridge 3x12, foam roll IT band & quadriceps", "Peregangan pasif hamstring & pergelangan kaki",
+             "Air mineral 1L + konsumsi magnesium untuk relaksasi otot",
+             "Menurunkan kekakuan fasia dan memperkuat postur pelvis agar terhindar dari cedera lari."),
+            ("run", "tempo", "Aerobic Build + 6 Neuromuscular Strides", "Aerobic Build", "Z2-Z3 (Steady)",
+             hr(-22, -10), round(vol * 0.18, 1), 50, "05:20 min/km",
+             "1 km easy", "Sesi steady Z2-Z3, ditutup dengan 6 x 100m akselerasi mulus (strides) fokus dorongan kaki", "1 km pendinginan",
+             "Elektrolit ringan pasca latihan",
+             "Aktivasi unit motorik serat otot cepat tanpa menghasilkan kelelahan asam laktat berlebih."),
+            ("recovery", "rest", "Rest Day & Sleep Optimization", "Rest", "Z1 (Rest)",
+             "Baseline RHR", 0.0, 0, "N/A",
+             "Istirahat", "Bebas dari beban lari mekanik", "Tidur malam 8 jam penuh",
+             "Asupan karbohidrat kompleks berkualitas tinggi",
+             "Memberikan jendela waktu bagi sintesis protein otot sebelum volume terbesar akhir pekan."),
+            ("run", "long_run", "Key Progressive Long Run", "Long Run", "Z2-Z3 (Progressive)",
+             hr(-28, -8), round(vol * 0.38, 1), 115, "05:35 min/km",
+             "2 km pertama sangat lambat untuk membangun aliran darah", "Volume aerobik panjang stabil. 3 km terakhir tingkatkan kecepatan menuju race pace.", "1 km jalan santai",
+             "1 energy gel setiap 40-45 menit + 150ml air mineral secara berkala",
+             "Sesi puncak adaptasi ketahanan kardiorespirasi dan efisiensi pembakaran lemak sebagai bahan bakar utama."),
+            ("recovery", "active_walk", "Cross-Training / Gentle Flush Walk", "Recovery", "Z1 (Active Recovery)",
+             "< 120 bpm", round(vol * 0.08, 1), 40, "09:00 min/km",
+             "Jalan santai santai", "Jalan santai di taman atau berenang ringan", "Peregangan statis",
+             "Hidrasi seimbang & makanan tinggi mikronutrien",
+             "Memompa aliran limfatik untuk mempercepat pembuangan sisa pembakaran lari jarak jauh kemarin."),
+        ]
+
+        rows = cycling_rows if sport in ("cycling", "bike") else running_rows
+        return [dict(zip(fields, row)) for row in rows]
 
     @staticmethod
     def _synthesize_ai_weekly_overview(sport: str, total_km: float, target_race: str, focus_goal: Optional[str] = None) -> str:
@@ -593,6 +446,33 @@ class WeeklyCalendarService:
             (31, "Taper", False, 50.195, 42.195, "RACE WEEK: Full Marathon 42.195 km • Sun 13 Jun 2027")
         ]
 
+        phase_cfg = {
+            "Base": (
+                "Hypertrophy & Motor Control",
+                [
+                    "Rabu 12:00-13:00 (Bulgarian Split Squats, Single-leg RDL, Tibialis & Calf)",
+                    "Jumat 12:00-13:00 (Copenhagen Plank, Pallof Press, Glute Bridges)",
+                ],
+                3,
+            ),
+            "Build": (
+                "Heavy Strength & Pelvic Stability",
+                [
+                    "Rabu 12:00-13:00 (Trap Bar Deadlift, Heavy Goblet Squat, Weighted Step-ups)",
+                    "Jumat 12:00-13:00 (Soleus Seated Raises, Core Anti-Rotation, Nordic Curls)",
+                ],
+                4,
+            ),
+            "Taper": (
+                "Fascial Elasticity & Taper Mobility",
+                [
+                    "Rabu 12:00-12:45 (Pogo Hops, Banded Glute Holds, Thoracic Flow)",
+                    "Jumat 12:00-12:30 (Light Dynamic Hip & Ankle Mobility)",
+                ],
+                3,
+            ),
+        }
+
         weeks = []
         cumulative_km = 0.0
         total_strength_sessions = 58
@@ -600,37 +480,20 @@ class WeeklyCalendarService:
         for wk_num, phase, is_cutback, wk_km, lr_km, checkpoint in week_specs:
             wk_start = start_date + datetime.timedelta(days=(wk_num - 1) * 7)
             wk_end = wk_start + datetime.timedelta(days=6)
-            wks_to_race = 31 - wk_num
-            other_km = round(max(0.0, wk_km - lr_km), 2)
             cumulative_km += wk_km
-
-            # Strength conditioning configuration for this week
-            if phase == "Base":
-                strength_type = "Hypertrophy & Motor Control"
-                strength_slots = ["Rabu 12:00-13:00 (Bulgarian Split Squats, Single-leg RDL, Tibialis & Calf)",
-                                  "Jumat 12:00-13:00 (Copenhagen Plank, Pallof Press, Glute Bridges)"]
-                runs_per_wk = 3
-            elif phase == "Build":
-                strength_type = "Heavy Strength & Pelvic Stability"
-                strength_slots = ["Rabu 12:00-13:00 (Trap Bar Deadlift, Heavy Goblet Squat, Weighted Step-ups)",
-                                  "Jumat 12:00-13:00 (Soleus Seated Raises, Core Anti-Rotation, Nordic Curls)"]
-                runs_per_wk = 4
-            else:
-                strength_type = "Fascial Elasticity & Taper Mobility"
-                strength_slots = ["Rabu 12:00-12:45 (Pogo Hops, Banded Glute Holds, Thoracic Flow)",
-                                  "Jumat 12:00-12:30 (Light Dynamic Hip & Ankle Mobility)"]
-                runs_per_wk = 3 if wk_num < 31 else 2
+            strength_type, strength_slots, default_runs = phase_cfg.get(phase, phase_cfg["Taper"])
+            runs_per_wk = 2 if wk_num == 31 else default_runs
 
             weeks.append({
                 "week_number": wk_num,
                 "start_date": wk_start.isoformat(),
                 "end_date": wk_end.isoformat(),
-                "weeks_to_race": wks_to_race,
+                "weeks_to_race": 31 - wk_num,
                 "phase": phase,
                 "is_cutback": is_cutback,
                 "weekly_km": round(wk_km, 2),
                 "long_run_km": round(lr_km, 2),
-                "other_km": other_km,
+                "other_km": round(max(0.0, wk_km - lr_km), 2),
                 "runs_per_week": runs_per_wk,
                 "strength_sessions_per_week": 2 if wk_num < 31 else 1,
                 "strength_theme": strength_type,
