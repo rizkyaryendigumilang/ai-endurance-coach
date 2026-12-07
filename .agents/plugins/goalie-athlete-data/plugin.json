@@ -1,0 +1,21 @@
+{
+  "name": "goalie-athlete-data",
+  "displayName": "Goalie Athlete Data",
+  "version": "1.0.0",
+  "description": "Connects Antigravity AI agents to Goalie athlete telemetry (Garmin, Strava, workouts, running shoes, marathon plans, and deterministic VDOT/ACWR/weather math) via MCP.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Rizky Aryendi Gumilang",
+    "url": "https://github.com/rizkyaryendigumilang/ai-endurance-coach"
+  },
+  "homepage": "https://github.com/rizkyaryendigumilang/ai-endurance-coach",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rizkyaryendigumilang/ai-endurance-coach"
+  },
+  "suggestedPrompts": [
+    "Ringkas profil atlet, ACWR 7 hari vs 28 hari, dan kesiapan latihan saya hari ini dari Goalie",
+    "Analisis 5 sesi lari terbaru saya beserta rekomendasi pace cuaca tropis untuk jadwal besok",
+    "Catat sesi lari pagi saya sejauh 10 km dalam 58 menit dengan HR rata-rata 154 bpm"
+  ]
+}

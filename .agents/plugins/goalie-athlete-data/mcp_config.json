@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "athlete-data": {
+      "command": "C:/Users/rizky/Documents/Dev/ai-endurance-coach/venv/Scripts/python.exe",
+      "args": [
+        "C:/Users/rizky/Documents/Dev/ai-endurance-coach/app/mcp_server.py"
+      ],
+      "env": {
+        "PYTHONUTF8": "1"
+      }
+    }
+  }
+}
