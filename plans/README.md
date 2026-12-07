@@ -14,6 +14,7 @@ Index of architectural and codebase improvement plans for Goalie (AI Endurance C
 | Plan | Title | Status | Priority | Effort | Risk | Dependencies |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
 | [001](file:///c:/Users/rizky/Documents/Dev/ai-endurance-coach/plans/001-high-leverage-improvements.md) | High-Leverage Robustness, Telemetry Safeguards, and Security Headers | [x] | P1 | S | LOW | none |
+| [002](file:///c:/Users/rizky/Documents/Dev/ai-endurance-coach/plans/002-schema-and-bugfix-consolidation.md) | Full Schema Alignment, Bug Fixes, and Architecture Consolidation | [x] | P0 | L | MED | 001 |
 
 ---
 
@@ -27,7 +28,7 @@ Index of architectural and codebase improvement plans for Goalie (AI Endurance C
 3. **Performance**:
    - Deterministic vector math calculations with sub-millisecond execution times. Service worker shell cache (v4.0.0) covers critical assets.
 4. **Test Coverage**:
-   - 121 backend unit tests currently passing across physiology, security, telemetry, and integration. Adding boundary tests for sports engine and security headers.
+   - 132 backend unit tests passing across physiology, security, telemetry, schema alignment, and integration (`tests/test_schema_and_bugfix_consolidation.py` adds 9 targeted regression tests).
 5. **Tech Debt & Architecture**:
    - Purged mock/dummy athlete rosters from squad leaderboard; codebase strictly operates on real athlete data (`rizkyaryendigumilang@gmail.com`).
 6. **Dependencies & Migrations**:

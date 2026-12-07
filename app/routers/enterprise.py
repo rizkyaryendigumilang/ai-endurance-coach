@@ -109,42 +109,100 @@ RBAC_ROLES = [
     }
 ]
 
-# In-memory notification, division, and role trackers
+# Notification, division, and role trackers (no dummy athletes seeded)
+_ENTERPRISE_STATE_UID = "__enterprise_hub__"
 _READ_NOTIFICATIONS = set()
 _PENDING_INVITES: List[Dict[str, Any]] = []
 _FEEDBACK_ENTRIES: List[Dict[str, Any]] = []
 _MEMBER_DIVISIONS: Dict[str, str] = {
     sandbox_store.OWNER_USER_ID: "marathon_sub4",
-    "squad-athlete-02": "marathon_sub4",
-    "squad-coach-03": "pacer_crew",
-    "squad-athlete-04": "half_marathon",
-    "squad-athlete-05": "beginner_10k"
 }
 _MEMBER_ROLES: Dict[str, str] = {
     sandbox_store.OWNER_USER_ID: "head_coach",
-    "squad-athlete-02": "athlete",
-    "squad-coach-03": "pacer_captain",
-    "squad-athlete-04": "athlete",
-    "squad-athlete-05": "athlete"
 }
+
+
+def _load_enterprise_state() -> None:
+    if sandbox_store._is_testing():
+        return
+    try:
+        read_ids = sqlite_store.get_preference(_ENTERPRISE_STATE_UID, "read_notifications")
+        if isinstance(read_ids, list):
+            _READ_NOTIFICATIONS.update(str(x) for x in read_ids)
+        invites = sqlite_store.get_preference(_ENTERPRISE_STATE_UID, "pending_invites")
+        if isinstance(invites, list):
+            _PENDING_INVITES.clear()
+            _PENDING_INVITES.extend(invites)
+        feedbacks = sqlite_store.get_preference(_ENTERPRISE_STATE_UID, "feedback_entries")
+        if isinstance(feedbacks, list):
+            _FEEDBACK_ENTRIES.clear()
+            _FEEDBACK_ENTRIES.extend(feedbacks)
+        divs = sqlite_store.get_preference(_ENTERPRISE_STATE_UID, "member_divisions")
+        if isinstance(divs, dict):
+            _MEMBER_DIVISIONS.update(divs)
+        roles = sqlite_store.get_preference(_ENTERPRISE_STATE_UID, "member_roles")
+        if isinstance(roles, dict):
+            _MEMBER_ROLES.update(roles)
+    except Exception:
+        pass
+
+
+def _save_enterprise_state(key: str, value: Any) -> None:
+    if sandbox_store._is_testing():
+        return
+    try:
+        sqlite_store.save_preference(_ENTERPRISE_STATE_UID, key, value)
+    except Exception:
+        pass
+
+
+_load_enterprise_state()
+
 
 @router.get("/api/v1/notifications", tags=["Notifications"])
 def get_notifications(user_id: str = Depends(get_current_user_optional)):
     """
     Pusat Notifikasi: Mengambil daftar peringatan beban latihan, pengingat jadwal,
-    dan status telemetri atlet.
+    dan status telemetri atlet secara dinamis dari store atlet.
     """
     uid = user_id or sandbox_store.OWNER_USER_ID
     profile = sandbox_store.get_profile(uid) or {}
-    race_name = profile.get("target_race_name") or "BTN Jakarta International Marathon (JAKIM) 2026"
+    race_name = profile.get("target_race_name") or "Target Lomba Berikutnya"
+    workouts = sandbox_store.get_recent_workouts(uid, limit=28) or []
+    run_workouts = [w for w in workouts if (w.get("workout_type") or w.get("sport") or "run") in ("run", "running")]
+    recent_km = round(sum(float(w.get("distance_km") or 0.0) for w in run_workouts[:7]), 1)
+    garmin_session = sandbox_store.get_garmin_session(uid)
+    health_metrics = sandbox_store.get_garmin_health_metrics(uid, limit=7) or []
+
+    if recent_km > 0:
+        load_title = "Pantauan Volume Latihan Terkini"
+        load_msg = f"Total jarak lari terbaru tercatat {recent_km} km dari {len(run_workouts)} sesi terakhir."
+    else:
+        load_title = "Belum Ada Aktivitas Lari Terbaru"
+        load_msg = "Unggah file FIT/GPX atau sinkronkan Garmin/Strava untuk menghitung rasio ACWR mingguan Anda."
+
+    if garmin_session:
+        sync_title = "Sinkronisasi Garmin Aktif"
+        sync_msg = "Koneksi Garmin Connect tersedia. Telemetri rute GPS dan detak jantung siap disinkronkan."
+    else:
+        sync_title = "Garmin Connect Belum Terhubung"
+        sync_msg = "Hubungkan Garmin Connect atau Strava di menu Integrasi untuk sinkronisasi otomatis."
+
+    latest_hrv = next((m.get("hrv_rmssd") for m in health_metrics if m.get("hrv_rmssd") is not None), None)
+    if latest_hrv is not None:
+        hrv_title = "Evaluasi Pemulihan Malam (HRV)"
+        hrv_msg = f"Nilai rMSSD terbaru tercatat {latest_hrv} ms. Sesuaikan intensitas sesi kualitas Anda."
+    else:
+        hrv_title = "Evaluasi Pemulihan (HRV)"
+        hrv_msg = "Data HRV belum tersedia. Lakukan sinkronisasi data tidur Garmin untuk pemantauan pemulihan."
 
     all_notifications = [
         {
             "id": "notif-01",
             "type": "alert",
             "priority": "high",
-            "title": "Status Beban ACWR Optimal",
-            "message": "Rasio beban latihan mingguan Anda berada di rasio 1.08 (Sweet Spot). Pertahankan ritme ini.",
+            "title": load_title,
+            "message": load_msg,
             "category": "training",
             "timestamp": (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat(),
             "read": "notif-01" in _READ_NOTIFICATIONS
@@ -154,7 +212,7 @@ def get_notifications(user_id: str = Depends(get_current_user_optional)):
             "type": "reminder",
             "priority": "medium",
             "title": f"Target Lomba: {race_name}",
-            "message": "Fase periodisasi spesifik maraton dimulai. Pastikan hidrasi dan konsumsi karbohidrat terjadwal.",
+            "message": "Pantau konsistensi jadwal lari mingguan dan asupan hidrasi sesuai target lomba Anda.",
             "category": "race",
             "timestamp": (datetime.now(timezone.utc) - timedelta(hours=6)).isoformat(),
             "read": "notif-02" in _READ_NOTIFICATIONS
@@ -163,8 +221,8 @@ def get_notifications(user_id: str = Depends(get_current_user_optional)):
             "id": "notif-03",
             "type": "alert",
             "priority": "low",
-            "title": "Sinkronisasi Garmin Terverifikasi",
-            "message": "Token Garmin Connect Garth aktif di server VPS. Telemetri rute GPS dan detak jantung sinkron.",
+            "title": sync_title,
+            "message": sync_msg,
             "category": "sync",
             "timestamp": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
             "read": "notif-03" in _READ_NOTIFICATIONS
@@ -173,8 +231,8 @@ def get_notifications(user_id: str = Depends(get_current_user_optional)):
             "id": "notif-04",
             "type": "reminder",
             "priority": "medium",
-            "title": "Evaluasi Pemulihan Malam (HRV)",
-            "message": "Nilai rMSSD semalam berada dalam kisaran baseline seimbang. Siap untuk sesi lari tempo.",
+            "title": hrv_title,
+            "message": hrv_msg,
             "category": "recovery",
             "timestamp": (datetime.now(timezone.utc) - timedelta(hours=12)).isoformat(),
             "read": "notif-04" in _READ_NOTIFICATIONS
@@ -199,6 +257,8 @@ def mark_notifications_read(data: NotificationReadInput):
             _READ_NOTIFICATIONS.add(nid)
     elif data.notification_id:
         _READ_NOTIFICATIONS.add(data.notification_id)
+
+    _save_enterprise_state("read_notifications", sorted(_READ_NOTIFICATIONS))
 
     return {
         "status": "success",
@@ -282,6 +342,7 @@ def update_member_division(
         raise HTTPException(status_code=400, detail="Divisi lari yang dipilih tidak valid.")
 
     _MEMBER_DIVISIONS[member_id] = data.division_id
+    _save_enterprise_state("member_divisions", _MEMBER_DIVISIONS)
     div_obj = next((d for d in RUNNING_DIVISIONS if d["id"] == data.division_id), None)
     div_name = div_obj["name"] if div_obj else data.division_id
 
@@ -308,6 +369,7 @@ def update_member_role(
         raise HTTPException(status_code=400, detail="Peran akses yang dipilih tidak valid.")
 
     _MEMBER_ROLES[member_id] = data.role
+    _save_enterprise_state("member_roles", _MEMBER_ROLES)
     role_obj = next((r for r in RBAC_ROLES if r["id"] == data.role), None)
     role_title = role_obj["title"] if role_obj else data.role
 
@@ -393,6 +455,7 @@ def invite_team_member(data: TeamInviteInput):
         "status": "pending"
     }
     _PENDING_INVITES.append(invitation)
+    _save_enterprise_state("pending_invites", _PENDING_INVITES)
 
     return {
         "status": "success",
@@ -406,39 +469,52 @@ def get_billing_invoices(user_id: str = Depends(get_current_user_optional)):
     """
     Langganan & Tagihan: Menampilkan status paket, metode pembayaran, dan riwayat faktur.
     """
-    current_plan = {
-        "plan_id": "pro_athlete",
-        "name": "Goalie Pro Athlete",
-        "status": "active",
-        "billing_cycle": "lifetime",
-        "price_formatted": "Rp 0 (Lifetime Pro)",
-        "renewal_date": "2030-12-31T23:59:59Z",
-        "features": [
-            "Mesin Fisiologis Jack Daniels VDOT & ACWR Banister",
-            "Kalkulasi Grade-Adjusted Pace Minetti & Dekopling Aerobik",
-            "Sinkronisasi Garmin Connect Garth & Strava Suite",
-            "Pusat Analisis Biomekanika 33-Titik MediaPipe"
-        ]
-    }
+    uid = user_id or sandbox_store.OWNER_USER_ID
+    sub = sandbox_store.get_subscription(uid) or {}
+    is_owner = sandbox_store._is_owner_user(uid)
+    is_pro = bool(sub.get("is_active") or sub.get("status") == "pro" or is_owner)
+    plan_slug = sub.get("plan") or ("full" if is_owner else "coach_free")
 
-    invoices = [
-        {
-            "id": "INV-2026-001",
-            "date": "2026-01-15",
-            "amount_formatted": "Rp 499.000",
-            "status": "paid",
-            "description": "Goalie Pro Athlete Early Access Activation",
-            "pdf_url": "#"
-        },
-        {
-            "id": "INV-2026-002",
-            "date": "2026-06-01",
-            "amount_formatted": "Rp 0",
-            "status": "paid",
-            "description": "Lifetime Pro Athlete Loyalty Upgrade",
-            "pdf_url": "#"
+    if is_pro:
+        current_plan = {
+            "plan_id": "pro_athlete" if plan_slug in ("full", "byok", "monthly", "annual") else plan_slug,
+            "name": sub.get("tier_name") or "Goalie Pro Athlete",
+            "status": "active",
+            "billing_cycle": "lifetime" if is_owner else ("annual" if plan_slug == "annual" else "monthly"),
+            "price_formatted": "Rp 0 (Lifetime Pro)" if is_owner else ("Rp 499.000 / tahun" if plan_slug == "annual" else "Rp 49.000 / bulan"),
+            "renewal_date": sub.get("expires_at") or "2030-12-31T23:59:59Z",
+            "features": [
+                "Mesin Fisiologis Jack Daniels VDOT & ACWR Banister",
+                "Kalkulasi Grade-Adjusted Pace Minetti & Dekopling Aerobik",
+                "Sinkronisasi Garmin Connect Garth & Strava Suite",
+                "Pusat Analisis Biomekanika 33-Titik MediaPipe"
+            ]
         }
-    ]
+        invoices = [
+            {
+                "id": sub.get("order_id") or "INV-2026-001",
+                "date": (sub.get("activated_at") or "2026-01-15")[:10],
+                "amount_formatted": "Rp 0" if is_owner else ("Rp 499.000" if plan_slug == "annual" else "Rp 49.000"),
+                "status": "paid",
+                "description": current_plan["name"],
+                "pdf_url": "#"
+            }
+        ]
+    else:
+        current_plan = {
+            "plan_id": "coach_free",
+            "name": "Coach (Free)",
+            "status": "free",
+            "billing_cycle": "monthly",
+            "price_formatted": "Rp 0 / bulan",
+            "renewal_date": None,
+            "features": [
+                "Calculator Pace & Kalkulator VDOT Jack Daniels",
+                "Log Latihan Manual & Kalender Mingguan Dasar",
+                "10 Pertanyaan Coach AI Harian"
+            ]
+        }
+        invoices = []
 
     payment_methods = [
         {
@@ -475,6 +551,7 @@ def submit_support_feedback(data: SupportFeedbackInput):
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     _FEEDBACK_ENTRIES.append(entry)
+    _save_enterprise_state("feedback_entries", _FEEDBACK_ENTRIES)
 
     return {
         "status": "success",
@@ -523,18 +600,31 @@ def get_team_leaderboard(division: Optional[str] = None, user_id: str = Depends(
         pace_min = (total_sec / 60) / total_km
         avg_pace_str = f"{int(pace_min):02d}:{int((pace_min % 1) * 60):02d} min/km"
     else:
-        avg_pace_str = "05:18 min/km"
+        avg_pace_str = "--:-- min/km"
+
+    distinct_weeks = set()
+    for w in run_workouts:
+        ts_str = str(w.get("started_at") or w.get("start_time") or w.get("created_at") or "")[:10]
+        if len(ts_str) == 10:
+            try:
+                iso_cal = datetime.fromisoformat(ts_str).isocalendar()
+                distinct_weeks.add((iso_cal.year, iso_cal.week))
+            except ValueError:
+                pass
+
+    streak_weeks = len(distinct_weeks)
+    execution_score = min(100, round(60 + (runs_count * 4))) if runs_count > 0 else 0
 
     all_runners = [
         {
             "athlete_id": uid,
             "name": owner_name,
-            "total_km": total_km or 58.1,
-            "runs_count": runs_count or 17,
-            "longest_run_km": longest_run or 18.0,
+            "total_km": total_km,
+            "runs_count": runs_count,
+            "longest_run_km": round(longest_run, 1),
             "avg_pace": avg_pace_str,
-            "true_execution_score": 96,
-            "streak_weeks": 8,
+            "true_execution_score": execution_score,
+            "streak_weeks": streak_weeks,
             "default_div": "marathon_sub4",
             "default_role": "head_coach"
         }

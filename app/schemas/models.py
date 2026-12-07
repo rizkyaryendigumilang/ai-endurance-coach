@@ -47,15 +47,15 @@ class UserProfileUpdate(BaseModel):
     gender: Optional[str] = None
     sport_focus: Optional[str] = None
     fitness_level: Optional[str] = None
-    subscription_tier: Optional[str] = "free"  # 'free' | 'pro'
+    subscription_tier: Optional[str] = None  # Managed by billing/admin, not profile defaults
     resting_hr: Optional[int] = None
     max_hr: Optional[int] = None
     lactate_threshold_hr: Optional[int] = None
     target_race_name: Optional[str] = None
     target_race_date: Optional[Union[date, datetime, str]] = None
     weekly_mileage_target_km: Optional[float] = None
-    preferred_coach_tier: Optional[str] = "free"  # 'pemula' | 'free' | 'pro'
-    unit_preference: Optional[str] = "metric"  # 'metric' | 'imperial'
+    preferred_coach_tier: Optional[str] = None  # 'pemula' | 'free' | 'pro'
+    unit_preference: Optional[str] = None  # 'metric' | 'imperial'
 
 # ── Race & Training ───────────────────────────────────────────────────────────
 class RaceInput(BaseModel):

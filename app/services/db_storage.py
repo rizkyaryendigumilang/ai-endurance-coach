@@ -33,6 +33,12 @@ class SQLiteStore:
             self._local.conn = conn
         return self._local.conn
 
+    def close(self) -> None:
+        """Close thread-local SQLite connection if open."""
+        if hasattr(self._local, "conn") and self._local.conn is not None:
+            self._local.conn.close()
+            self._local.conn = None
+
     def _init_db(self):
         with self._get_connection() as conn:
             cursor = conn.cursor()
@@ -189,6 +195,92 @@ class SQLiteStore:
         except Exception:
             return None
 
+    def save_workout(self, user_id: str, workout: Dict[str, Any]) -> None:
+        """Persist or update a workout record in the SQLite workouts table."""
+        conn = self._get_connection()
+        workout_id = str(
+            workout.get("id")
+            or workout.get("activity_id")
+            or f"{user_id}:{workout.get('start_time') or workout.get('started_at') or workout.get('date') or datetime.now(timezone.utc).isoformat()}"
+        )
+        start_time = str(workout.get("start_time") or workout.get("started_at") or workout.get("date") or "")
+        sport = str(workout.get("sport") or workout.get("activity_type") or "running")
+        distance_m = float(workout.get("distance_m") if workout.get("distance_m") is not None else float(workout.get("distance_km") or 0.0) * 1000.0)
+        duration_s = int(workout.get("duration_s") if workout.get("duration_s") is not None else float(workout.get("duration_minutes") or 0.0) * 60.0)
+        avg_hr = workout.get("avg_hr")
+        elevation_gain_m = float(workout.get("elevation_gain_m") or 0.0)
+        payload = json.dumps(workout, ensure_ascii=False)
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO workouts (
+                    id, user_id, start_time, sport, distance_m, duration_s,
+                    avg_hr, elevation_gain_m, payload_json, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    user_id = excluded.user_id,
+                    start_time = excluded.start_time,
+                    sport = excluded.sport,
+                    distance_m = excluded.distance_m,
+                    duration_s = excluded.duration_s,
+                    avg_hr = excluded.avg_hr,
+                    elevation_gain_m = excluded.elevation_gain_m,
+                    payload_json = excluded.payload_json
+                """,
+                (workout_id, user_id, start_time, sport, distance_m, duration_s, avg_hr, elevation_gain_m, payload, now_iso),
+            )
+
+    def get_workouts(self, user_id: str, limit: int = 50) -> List[Dict[str, Any]]:
+        """Retrieve persisted workout payloads for a user ordered by start_time descending."""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT payload_json FROM workouts WHERE user_id = ? ORDER BY start_time DESC, created_at DESC LIMIT ?",
+            (user_id, limit),
+        )
+        rows = cursor.fetchall()
+        results: List[Dict[str, Any]] = []
+        for row in rows:
+            if row["payload_json"]:
+                try:
+                    results.append(json.loads(row["payload_json"]))
+                except Exception:
+                    continue
+        return results
+
+    def save_preference(self, user_id: str, config_key: str, config_value: Any) -> None:
+        """Persist a JSON-serializable preference value per user and key."""
+        conn = self._get_connection()
+        serialized = json.dumps(config_value, ensure_ascii=False)
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO preferences (user_id, config_key, config_value)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_id, config_key) DO UPDATE SET
+                    config_value = excluded.config_value
+                """,
+                (user_id, config_key, serialized),
+            )
+
+    def get_preference(self, user_id: str, config_key: str, default: Any = None) -> Any:
+        """Retrieve a persisted preference value per user and key."""
+        conn = self._get_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT config_value FROM preferences WHERE user_id = ? AND config_key = ?",
+            (user_id, config_key),
+        )
+        row = cursor.fetchone()
+        if not row or row["config_value"] is None:
+            return default
+        try:
+            return json.loads(row["config_value"])
+        except Exception:
+            return row["config_value"]
+
     # ── Migration from Legacy JSON ────────────────────────────────
 
     def migrate_from_json(self, json_path: str) -> int:
@@ -222,6 +314,10 @@ class SQLiteStore:
 
                 if profile and isinstance(profile, dict):
                     self.save_profile(uid, profile)
+
+                for workout in udata.get("actual_workouts") or []:
+                    if isinstance(workout, dict):
+                        self.save_workout(uid, workout)
 
                 migrated_users += 1
 

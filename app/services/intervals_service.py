@@ -79,6 +79,8 @@ async def fetch_intervals_activities(user_id: str = Depends(get_current_user), d
         load = SportsEngine.calculate_training_load(duration_sec, rpe=6)
         eff = SportsEngine.calculate_aerobic_efficiency(distance_km, duration_sec, avg_hr)
 
+        started_at = act.get("start_date_local") or act.get("start_date") or datetime.now(timezone.utc).isoformat()
+        ext_id = f"icu_{act.get('id', '')}"
         saved = False
         if supabase is not None:
             try:
@@ -86,16 +88,17 @@ async def fetch_intervals_activities(user_id: str = Depends(get_current_user), d
                     supabase.table("actual_workouts")
                     .upsert({
                         "user_id": user_id,
-                        "external_activity_id": f"icu_{act.get('id', '')}",
+                        "external_id": ext_id,
+                        "external_activity_id": ext_id,
                         "source": "intervals",
                         "title": act.get("name", "Intervals Activity"),
                         "workout_type": (act.get("type") or "Run").lower(),
+                        "started_at": started_at,
                         "duration_seconds": duration_sec,
                         "distance_km": distance_km,
                         "elevation_gain_m": act.get("total_elevation_gain", 0),
                         "avg_pace_min_per_km": pace,
-                        "avg_hr": avg_hr if avg_hr else None,
-                    }, on_conflict="user_id,external_activity_id")
+                    }, on_conflict="user_id,external_id")
                     .execute()
                 )
 
@@ -103,6 +106,7 @@ async def fetch_intervals_activities(user_id: str = Depends(get_current_user), d
                     supabase.table("activity_metrics").insert({
                         "actual_workout_id": act_res.data[0]["id"],
                         "training_load": load,
+                        "avg_hr": avg_hr if avg_hr else None,
                         "aerobic_efficiency": eff,
                     }).execute()
                     imported += 1

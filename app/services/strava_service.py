@@ -4,6 +4,7 @@ import time
 import secrets
 import hmac
 import hashlib
+from datetime import datetime, timezone
 from typing import Optional
 import httpx
 from pydantic import BaseModel
@@ -14,7 +15,7 @@ from app.core.config import (
     supabase, STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET,
     FRONTEND_URL, BACKEND_URL
 )
-from app.core.auth import get_current_user, get_current_user_optional
+from app.core.auth import get_current_user, get_current_user_optional, require_admin_role
 from app.services.sports_engine import SportsEngine
 
 router = APIRouter(tags=["Strava"])
@@ -181,23 +182,23 @@ def ingest_strava_activity_record(user_id: str, activity: dict) -> str:
     load = SportsEngine.calculate_training_load(duration_sec, rpe=6)
     eff = SportsEngine.calculate_aerobic_efficiency(distance_km, duration_sec, avg_hr)
 
+    started_at = activity.get("start_date_local") or activity.get("start_date") or datetime.now(timezone.utc).isoformat()
     if supabase is not None:
         try:
             act_res = (
                 supabase.table("actual_workouts")
                 .upsert({
                     "user_id": user_id,
-                    "external_activity_id": str(activity_id),
+                    "external_id": str(activity_id),
                     "source": "strava",
                     "title": activity.get("name", "Strava Activity"),
                     "workout_type": activity.get("type", "Run").lower(),
+                    "started_at": started_at,
                     "duration_seconds": duration_sec,
                     "distance_km": distance_km,
                     "elevation_gain_m": elevation,
                     "avg_pace_min_per_km": pace,
-                    "avg_hr": avg_hr if avg_hr else None,
-                    "max_hr": activity.get("max_heartrate"),
-                }, on_conflict="user_id,external_activity_id")
+                }, on_conflict="user_id,external_id")
                 .execute()
             )
             if act_res.data:
@@ -205,6 +206,8 @@ def ingest_strava_activity_record(user_id: str, activity: dict) -> str:
                 supabase.table("activity_metrics").insert({
                     "actual_workout_id": workout_id,
                     "training_load": load,
+                    "avg_hr": avg_hr if avg_hr else None,
+                    "max_hr": activity.get("max_heartrate"),
                     "aerobic_efficiency": eff,
                 }).execute()
                 return workout_id
@@ -214,9 +217,11 @@ def ingest_strava_activity_record(user_id: str, activity: dict) -> str:
     from app.services import sandbox_store
     w_data = {
         "external_activity_id": str(activity_id),
+        "external_id": str(activity_id),
         "source": "strava",
         "title": activity.get("name", "Strava Activity"),
         "workout_type": activity.get("type", "Run").lower(),
+        "started_at": started_at,
         "duration_seconds": duration_sec,
         "distance_km": distance_km,
         "elevation_gain_m": elevation,
@@ -253,9 +258,9 @@ async def _fetch_and_save_strava_activity(strava_owner_id: int, activity_id: int
 
         if not user_id:
             from app.services import sandbox_store
-            s_integ = sandbox_store.get_strava_integration("sandbox_guest")
+            s_integ = sandbox_store.get_strava_integration(sandbox_store.OWNER_USER_ID)
             if s_integ and s_integ.get("external_user_id") == str(strava_owner_id):
-                user_id = "sandbox_guest"
+                user_id = sandbox_store.OWNER_USER_ID
                 token = s_integ.get("access_token")
 
         if not user_id or not token:
@@ -279,7 +284,8 @@ async def _fetch_and_save_strava_activity(strava_owner_id: int, activity_id: int
 @router.get("/api/v1/strava/status", summary="Check Strava connection status")
 def get_strava_status(user_id: str = Depends(get_current_user_optional)):
     """Returns whether Strava is configured and connected for current user."""
-    user_id = user_id or "sandbox_guest"
+    from app.services import sandbox_store
+    user_id = user_id or sandbox_store.OWNER_USER_ID
     cid = getattr(app_config, "STRAVA_CLIENT_ID", STRAVA_CLIENT_ID)
     configured = bool(cid and cid != "YOUR_STRAVA_CLIENT_ID")
 
@@ -292,7 +298,6 @@ def get_strava_status(user_id: str = Depends(get_current_user_optional)):
         except Exception:
             pass
     if not integration:
-        from app.services import sandbox_store
         integration = sandbox_store.get_strava_integration(user_id)
 
     connected = bool(integration and integration.get("access_token"))
@@ -301,14 +306,17 @@ def get_strava_status(user_id: str = Depends(get_current_user_optional)):
         "configured": configured,
         "client_id": cid if configured else "",
         "connected": connected,
-        "athlete": raw_data
+        "athlete": raw_data,
+        "athlete_name": raw_data.get("athlete_name"),
+        "athlete_id": integration.get("external_user_id") if integration else None,
     }
 
 
 @router.post("/api/v1/strava/connect-token", summary="Directly connect via Personal Strava Access Token")
 async def connect_strava_token(payload: StravaTokenInput, user_id: str = Depends(get_current_user_optional)):
     """Validates user's personal access token with Strava API and pulls athlete activities."""
-    user_id = user_id or "sandbox_guest"
+    from app.services import sandbox_store
+    user_id = user_id or sandbox_store.OWNER_USER_ID
     token = payload.access_token.strip()
     if not token:
         raise HTTPException(status_code=400, detail="Personal Access Token Strava tidak boleh kosong.")
@@ -357,19 +365,36 @@ async def connect_strava_token(payload: StravaTokenInput, user_id: str = Depends
         except Exception:
             pass
 
-    from app.services import sandbox_store
     sandbox_store.set_strava_integration(user_id, integration_record)
 
     return {
+        "connected": True,
         "status": "connected",
         "message": f"Berhasil terhubung dengan Strava sebagai {integration_record['raw_data']['athlete_name']}!",
         "athlete": integration_record["raw_data"],
-        "synced_activities": synced_count
+        "athlete_name": integration_record["raw_data"]["athlete_name"],
+        "athlete_id": integration_record["external_user_id"],
+        "synced_activities": synced_count,
+        "activities_synced": synced_count,
     }
 
 
+@router.post("/api/v1/strava/disconnect", summary="Disconnect Strava integration")
+def disconnect_strava(user_id: str = Depends(get_current_user_optional)):
+    """Disconnects Strava account for the current athlete."""
+    from app.services import sandbox_store
+    uid = user_id or sandbox_store.OWNER_USER_ID
+    if supabase is not None:
+        try:
+            supabase.table("user_integrations").delete().eq("user_id", uid).eq("provider", "strava").execute()
+        except Exception:
+            pass
+    sandbox_store.set_strava_integration(uid, None)
+    return {"connected": False, "status": "disconnected", "message": "Koneksi akun Strava telah diputuskan."}
+
+
 @router.post("/api/v1/strava/configure", summary="Save Strava Client ID and Secret")
-def configure_strava_credentials(payload: StravaConfigInput):
+def configure_strava_credentials(payload: StravaConfigInput, _admin: dict = Depends(require_admin_role)):
     """Saves Strava Client ID and Secret to active runtime and .env configuration."""
     cid = payload.client_id.strip()
     csec = payload.client_secret.strip()
@@ -403,7 +428,8 @@ def configure_strava_credentials(payload: StravaConfigInput):
 @router.post("/api/v1/strava/sync", summary="Sync latest activities from Strava")
 async def sync_strava_activities_now(user_id: str = Depends(get_current_user_optional)):
     """Pulls latest activities from connected Strava account."""
-    user_id = user_id or "sandbox_guest"
+    from app.services import sandbox_store
+    user_id = user_id or sandbox_store.OWNER_USER_ID
     integration = None
     if supabase is not None:
         try:

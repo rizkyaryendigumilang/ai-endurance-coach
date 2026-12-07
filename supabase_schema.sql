@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS public.training_plans (
     name TEXT NOT NULL,
     sport_type TEXT DEFAULT 'run',
     duration_weeks INTEGER NOT NULL,
+    total_weeks INTEGER,
     start_date DATE NOT NULL,
     end_date DATE NOT NULL,
     is_active BOOLEAN DEFAULT TRUE,
@@ -76,8 +77,9 @@ CREATE TABLE IF NOT EXISTS public.scheduled_workouts (
 CREATE TABLE IF NOT EXISTS public.actual_workouts (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
-    source TEXT DEFAULT 'manual' CHECK (source IN ('manual', 'fit', 'gpx', 'tcx', 'garmin', 'strava', 'intervals')),
+    source TEXT DEFAULT 'manual' CHECK (source IN ('manual', 'fit', 'gpx', 'tcx', 'garmin', 'garmin_connect', 'garmin_connect_direct', 'strava', 'intervals')),
     external_id TEXT,
+    external_activity_id TEXT,
     title TEXT NOT NULL,
     workout_type TEXT NOT NULL,
     started_at TIMESTAMPTZ NOT NULL,
@@ -85,6 +87,7 @@ CREATE TABLE IF NOT EXISTS public.actual_workouts (
     distance_km NUMERIC(6, 2) NOT NULL,
     avg_pace_min_per_km NUMERIC(5, 2),
     elevation_gain_m NUMERIC(6, 1) DEFAULT 0,
+    notes TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -121,7 +124,7 @@ CREATE TABLE IF NOT EXISTS public.subscriptions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
     order_id TEXT UNIQUE NOT NULL,
-    plan TEXT NOT NULL CHECK (plan IN ('monthly', 'annual')),
+    plan TEXT NOT NULL CHECK (plan IN ('free', 'monthly', 'annual', 'full', 'byok')),
     payment_method TEXT DEFAULT 'qris',
     amount_idr INTEGER NOT NULL,
     status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'expired', 'cancelled')),
@@ -317,12 +320,46 @@ CREATE INDEX IF NOT EXISTS idx_training_plan_workouts_athlete_date ON public.tra
 CREATE INDEX IF NOT EXISTS idx_schedule_mutation_logs_athlete ON public.schedule_mutation_logs(athlete_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_mesocycle_digests_athlete_block ON public.mesocycle_digests(athlete_id, block_number DESC);
 
--- RLS Policies for Goalie V2
+CREATE TABLE IF NOT EXISTS public.planned_workouts (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    training_plan_id UUID NOT NULL REFERENCES public.training_plans(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT,
+    workout_type TEXT DEFAULT 'run',
+    sport_type TEXT DEFAULT 'run',
+    scheduled_date DATE NOT NULL,
+    target_distance_km NUMERIC(6, 2),
+    target_pace_min_per_km NUMERIC(5, 2),
+    completed BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.user_integrations (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL CHECK (provider IN ('strava', 'garmin', 'intervals')),
+    external_user_id TEXT,
+    access_token TEXT NOT NULL,
+    refresh_token TEXT,
+    raw_data JSONB DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(user_id, provider)
+);
+
+CREATE INDEX IF NOT EXISTS idx_planned_workouts_user_date ON public.planned_workouts(user_id, scheduled_date);
+
+-- RLS Policies for Goalie V2 & Integrations
+ALTER TABLE public.planned_workouts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_integrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.garmin_activities_evaluated ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.training_plan_workouts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.schedule_mutation_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.mesocycle_digests ENABLE ROW LEVEL SECURITY;
 
+CREATE POLICY "Users can manage own planned workouts" ON public.planned_workouts FOR ALL USING (auth.uid() = user_id);
+CREATE POLICY "Users can manage own integrations" ON public.user_integrations FOR ALL USING (auth.uid() = user_id);
 CREATE POLICY "Users can manage own evaluated activities" ON public.garmin_activities_evaluated FOR ALL USING (auth.uid() = athlete_id);
 CREATE POLICY "Users can manage own plan workouts" ON public.training_plan_workouts FOR ALL USING (auth.uid() = athlete_id);
 CREATE POLICY "Users can view own mutation logs" ON public.schedule_mutation_logs FOR ALL USING (auth.uid() = athlete_id);

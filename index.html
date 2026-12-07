@@ -15011,7 +15011,7 @@
             }
 
             try {
-                const url = `${API_BASE}/training/weekly-calendar?week_offset=${offset}&force_regenerate=${force}`;
+                const url = `${API_BASE}/training/weekly-calendar?week_offset=${offset}&force=${force}`;
                 const res = await fetch(url, { headers: getAuthHeaders() });
                 if (!res.ok) throw new Error('Failed to fetch weekly calendar');
                 const data = await res.json();
@@ -16084,7 +16084,7 @@
             formData.append('file', file);
 
             try {
-                const res = await fetch(`${API_BASE}/workouts/upload-fit`, {
+                const res = await fetch(`${API_BASE}/workouts/upload-file`, {
                     method: 'POST',
                     headers: appState.token ? { 'Authorization': `Bearer ${appState.token}` } : {},
                     body: formData
@@ -16092,7 +16092,8 @@
                 loadToast.dismiss();
                 const data = await res.json();
                 if (res.ok) {
-                    toast.success('File Garmin Terimpor', `Berhasil memproses ${data.distance_km || file.name} ke database atlet.`);
+                    const dist = (data.summary && data.summary.distance_km) || data.distance_km;
+                    toast.success('File Garmin Terimpor', `Berhasil memproses ${dist ? `${dist} km` : file.name} ke database atlet.`);
                     syncCockpitWithBackend();
                     syncTelemetrySuite();
                 } else {

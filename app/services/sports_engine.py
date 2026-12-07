@@ -604,16 +604,8 @@ class SportsEngine:
     @staticmethod
     def calculate_dew_point(temp_c: float, rh_percent: float) -> float:
         """Menghitung Titik Embun (Dew Point °C) menggunakan rumus Magnus-Tetens."""
-        a, b = 17.625, 243.04
-        t = float(temp_c or 0.0)
-        rh_clamped = max(1.0, min(100.0, float(rh_percent if rh_percent is not None else 50.0)))
-        denom = b + t
-        if denom == 0:
-            denom = 0.0001
-        gamma = math.log(rh_clamped / 100.0) + (a * t) / denom
-        if a - gamma == 0:
-            return round(t, 2)
-        return round((b * gamma) / (a - gamma), 2)
+        from app.services.sports.weather import calculate_dew_point as _calc_dp
+        return _calc_dp(temp_c, rh_percent)
 
     @staticmethod
     def adjust_pace_for_weather(
@@ -628,38 +620,15 @@ class SportsEngine:
         Menyesuaikan target pace lari berdasarkan Suhu (°C) dan Dew Point (°C)
         menggunakan model kuadratik Mark Hadley / Hanson untuk iklim tropis.
         """
-        dew_point_c = SportsEngine.calculate_dew_point(temp_c, rh_percent)
-        effective_temp_c = temp_c + (2.5 if direct_sunlight else 0.0)
-        thermal_sum_c = effective_temp_c + dew_point_c
-
-        excess_heat = max(0.0, thermal_sum_c - 20.0)
-        base_penalty_pct = 0.00625 * (excess_heat ** 2)
-
-        duration_modifiers = {
-            "interval": 0.40,
-            "tempo": 0.75,
-            "easy": 0.85,
-            "long_run": 1.00
-        }
-        m_duration = duration_modifiers.get(workout_type, 1.0)
-        m_accl = 0.78 if is_heat_acclimatized else 1.00
-
-        final_penalty_pct = round(base_penalty_pct * m_duration * m_accl, 2)
-        adjusted_pace_sec = round(base_pace_sec_per_km * (1.0 + final_penalty_pct / 100.0))
-
-        return {
-            "dew_point_c": dew_point_c,
-            "effective_temp_c": round(effective_temp_c, 1),
-            "thermal_sum_c": round(thermal_sum_c, 1),
-            "base_penalty_pct": round(base_penalty_pct, 2),
-            "final_penalty_pct": final_penalty_pct,
-            "base_pace_sec": base_pace_sec_per_km,
-            "base_pace_str": f"{SportsEngine.format_pace_mmss(base_pace_sec_per_km)} /km",
-            "adjusted_pace_sec": adjusted_pace_sec,
-            "adjusted_pace_str": f"{SportsEngine.format_pace_mmss(adjusted_pace_sec)} /km",
-            "delta_seconds_per_km": adjusted_pace_sec - base_pace_sec_per_km,
-            "warning_flag": thermal_sum_c > 60.0
-        }
+        from app.services.sports.weather import adjust_pace_for_weather as _adj_weather
+        return _adj_weather(
+            base_pace_sec_per_km=base_pace_sec_per_km,
+            temp_c=temp_c,
+            rh_percent=rh_percent,
+            workout_type=workout_type,
+            is_heat_acclimatized=is_heat_acclimatized,
+            direct_sunlight=direct_sunlight,
+        )
 
     @staticmethod
     def calculate_zone_distribution(hr_stream: List[int], resting_hr: int = 48, max_hr: int = 192) -> dict:

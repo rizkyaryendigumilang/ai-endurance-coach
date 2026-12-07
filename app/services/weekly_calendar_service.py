@@ -401,7 +401,13 @@ class WeeklyCalendarService:
         return "\r\n".join(lines)
 
     @classmethod
-    def generate_31_week_marathon_plan(cls, start_date: Optional[date] = None) -> Dict:
+    def generate_31_week_marathon_plan(
+        cls,
+        start_date: Optional[date] = None,
+        race_name: str = "Full Marathon",
+        goal_finish_time: str = "05:30:00",
+        goal_pace: str = "07:49/km",
+    ) -> Dict:
         """
         Generates the complete 31-Week Marathon Periodization roadmap (977.2 km total),
         including Base, Build, and Taper phases, cutback weeks, milestone checkpoints,
@@ -409,6 +415,12 @@ class WeeklyCalendarService:
         """
         if start_date is None:
             start_date = date(2026, 11, 9)  # Monday, 9 Nov 2026 kickoff
+
+        race_dt = start_date + datetime.timedelta(days=31 * 7 - 1)
+        race_date_label = race_dt.strftime("%a %d %b %Y")
+        resolved_race = (race_name or "Full Marathon").strip() or "Full Marathon"
+        resolved_goal_time = (goal_finish_time or "05:30:00").strip() or "05:30:00"
+        resolved_goal_pace = (goal_pace or "07:49/km").strip() or "07:49/km"
 
         # 31-week periodization specification (Exact 977.2 km dataset from Gemini Canvas)
         week_specs = [
@@ -443,7 +455,7 @@ class WeeklyCalendarService:
             (28, "Build", False, 50.0, 32.0, "PEAK VOLUME & 32.0 km Peak Long Run (50.0 km)"),
             (29, "Taper", False, 33.0, 19.0, "Taper Phase 1 • 35% Volume Reduction (33.0 km)"),
             (30, "Taper", False, 23.0, 13.0, "Taper Phase 2 • Fresh Legs & Carbo-Load (23.0 km)"),
-            (31, "Taper", False, 50.195, 42.195, "RACE WEEK: Full Marathon 42.195 km • Sun 13 Jun 2027")
+            (31, "Taper", False, 50.195, 42.195, f"RACE WEEK: {resolved_race} 42.195 km • {race_date_label}")
         ]
 
         phase_cfg = {
@@ -503,18 +515,18 @@ class WeeklyCalendarService:
             })
 
         return {
-            "race_name": "Full Marathon",
+            "race_name": resolved_race,
             "distance_km": 42.195,
             "total_weeks": 31,
             "start_date": start_date.isoformat(),
-            "race_date": (start_date + datetime.timedelta(days=31 * 7 - 1)).isoformat(),
+            "race_date": race_dt.isoformat(),
             "total_planned_volume_km": round(cumulative_km, 2),
             "peak_weekly_km": 50.0,
             "peak_long_run_km": 32.0,
             "cutback_weeks_count": 6,
             "total_strength_sessions": total_strength_sessions,
-            "goal_finish_time": "05:30:00",
-            "goal_pace": "07:49/km",
+            "goal_finish_time": resolved_goal_time,
+            "goal_pace": resolved_goal_pace,
             "official_cutoff": "07:00:00",
             "cutoff_buffer": "01:30:00",
             "phases": [

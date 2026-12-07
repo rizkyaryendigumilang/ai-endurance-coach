@@ -248,12 +248,14 @@ def increment_daily_chat_count(user_id: str) -> int:
     else:
         tracker["count"] = tracker.get("count", 0) + 1
     store["daily_chat_tracker"] = tracker
+    _persist_store()
     return tracker["count"]
 
 def reset_daily_chat_count(user_id: str):
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     store = _get_user_store(user_id)
     store["daily_chat_tracker"] = {"date": today, "count": 0}
+    _persist_store()
 
 def set_byok_key(user_id: str, api_key: str) -> dict:
     store = _get_user_store(user_id)
@@ -268,6 +270,7 @@ def set_byok_key(user_id: str, api_key: str) -> dict:
                 "is_active": False,
                 "expires_at": None
             }
+        _persist_store()
         return {"is_active": False, "byok_key": None}
     
     store["byok_api_key"] = clean_key
@@ -282,6 +285,7 @@ def set_byok_key(user_id: str, api_key: str) -> dict:
     }
     store["subscription"] = sub_data
     store["profile"]["subscription_tier"] = "pro"
+    _persist_store()
     return {
         "is_active": True,
         "byok_key": f"{clean_key[:6]}...{clean_key[-4:]}",
@@ -355,6 +359,7 @@ def set_subscription(user_id: str, plan: str = "monthly", order_id: str = None, 
     }
     store["subscription"] = sub_data
     store["profile"]["subscription_tier"] = "pro"
+    _persist_store()
     return sub_data
 
 def add_race(user_id: str, race_data: dict):
@@ -438,6 +443,10 @@ def add_actual_workout(user_id: str, workout_data: dict, metrics_data: dict):
     store["actual_workouts"].insert(0, w_rec)
     store["activity_metrics"].append(m_rec)
     _persist_store()
+    try:
+        sqlite_store.save_workout(user_id, w_rec)
+    except Exception:
+        pass
     return w_rec, m_rec
 
 def get_recent_workouts(user_id: str, limit: int = 50):
@@ -521,6 +530,7 @@ def log_schedule_mutation(user_id: str, mutation_data: dict) -> dict:
         **mutation_data
     }
     store["schedule_mutation_logs"].insert(0, rec)
+    _persist_store()
     return rec
 
 def get_schedule_mutations(user_id: str, limit: int = 50) -> list:
@@ -1014,6 +1024,7 @@ def update_athlete_subscription(user_id: str, is_pro: bool, plan: str = "monthly
         f"{prof_name} ({user_id})",
         f"Tier diubah ke {'PRO (' + plan + ')' if is_pro else 'FREE'} oleh Administrator"
     )
+    _persist_store()
     return store["subscription"]
 
 def update_athlete_status(user_id: str, status: str):
@@ -1027,6 +1038,7 @@ def update_athlete_status(user_id: str, status: str):
         f"{prof_name} ({user_id})",
         f"Status akun diubah menjadi {status.upper()}"
     )
+    _persist_store()
     return {"user_id": user_id, "status": status}
 
 def delete_athlete(user_id: str):
@@ -1038,6 +1050,7 @@ def delete_athlete(user_id: str):
             f"{prof_name} ({user_id})",
             "Seluruh data profil, telemetri, dan histori latihan dihapus permanen (GDPR / UU PDP)"
         )
+        _persist_store()
         return True
     return False
 
@@ -1048,6 +1061,7 @@ def get_strava_integration(user_id: str):
 def set_strava_integration(user_id: str, data: dict):
     store = _get_user_store(user_id)
     store["strava_integration"] = data
+    _persist_store()
     return store["strava_integration"]
 
 
@@ -1120,6 +1134,7 @@ def save_running_shoe(user_id: str, shoe: dict) -> dict:
         shoes.insert(0, shoe_record)
 
     store["running_shoes"] = shoes
+    _persist_store()
     return shoe_record
 
 def retire_running_shoe(user_id: str, shoe_id: str) -> bool:
@@ -1127,6 +1142,7 @@ def retire_running_shoe(user_id: str, shoe_id: str) -> bool:
         if s["id"] == shoe_id:
             s["is_retired"] = True
             s["status"] = "RETIRED"
+            _persist_store()
             return True
     return False
 
@@ -1135,6 +1151,7 @@ def add_shoe_mileage(user_id: str, shoe_id: str, distance_km: float) -> dict:
         if s["id"] == shoe_id and not s.get("is_retired", False):
             s["current_km"] = round(s["current_km"] + distance_km, 1)
             s["wear_pct"], s["status"] = _compute_shoe_wear(s["current_km"], s["max_km"])
+            _persist_store()
             return s
     return {}
 

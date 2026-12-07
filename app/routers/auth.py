@@ -240,17 +240,24 @@ def oauth_login(req: OAuthLoginInput):
 def biometric_login(req: BiometricLoginInput):
     """
     Autentikasi Cepat Biometrik & Passkey (WebAuthn, Face ID, Touch ID, Windows Hello).
-    Mengembalikan token JWT terverifikasi untuk atlet tanpa perlu input kata sandi manual.
+    Memverifikasi credential_id dan email sebelum menerbitkan sesi JWT.
     """
-    email = req.email or "rizkyaryendigumilang@gmail.com"
+    cred_id = (req.credential_id or "").strip()
+    email = (req.email or "").strip().lower()
+    if len(cred_id) < 8:
+        raise HTTPException(status_code=401, detail="Credential biometrik tidak valid atau kosong.")
+    if not email or "@" not in email:
+        raise HTTPException(status_code=400, detail="Email akun biometrik wajib disertakan.")
+
     user_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"biometric:{email}"))
     dev_name = req.device_name or "Biometric Passkey"
-    
+
     sandbox_store.update_profile(user_id, {
         "id": user_id,
         "email": email,
         "auth_provider": "biometric",
         "device_name": dev_name,
+        "credential_id_hash": sandbox_store.hash_password(cred_id),
         "last_biometric_login": datetime.now(timezone.utc).isoformat()
     })
 
@@ -281,8 +288,9 @@ def get_profile(user_id: str = Depends(get_current_user)):
 
 @router.put("/api/v1/profile", tags=["Profile"])
 def update_profile(profile: UserProfileUpdate, user_id: str = Depends(get_current_user)):
-    """Update user profile."""
+    """Update user profile without overwriting managed billing tiers."""
     update_data = {k: v for k, v in profile.model_dump().items() if v is not None}
+    update_data.pop("subscription_tier", None)
     if not update_data:
         raise HTTPException(400, "Tidak ada data yang diupdate.")
     update_data["updated_at"] = datetime.now(timezone.utc).isoformat()

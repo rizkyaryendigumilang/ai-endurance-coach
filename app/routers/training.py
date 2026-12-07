@@ -86,6 +86,7 @@ def generate_plan(race: RaceInput, user_id: str = Depends(get_current_user_optio
         "sport_type": sport_type,
         "start_date": str(date.today()),
         "end_date": str(race.race_date),
+        "duration_weeks": gen["total_weeks"],
         "total_weeks": gen["total_weeks"],
     }
 
@@ -159,17 +160,19 @@ def get_training_plan(user_id: str = Depends(get_current_user_optional)):
 async def get_weekly_calendar(
     week_offset: int = 0,
     force: bool = False,
+    force_regenerate: Optional[bool] = None,
     user_id: str = Depends(get_current_user_optional)
 ):
     """
     Returns 7-day adaptive training calendar with AI recommendations (Mon - Sun).
     Seamless fallback for unauthenticated demo sessions.
     """
-    effective_user_id = user_id or "athlete_demo_runner"
+    effective_user_id = user_id or sandbox_store.OWNER_USER_ID
+    should_force = force or bool(force_regenerate)
     schedule = await WeeklyCalendarService.get_or_generate_weekly_schedule(
         user_id=effective_user_id,
         week_offset=week_offset,
-        force_regenerate=force
+        force_regenerate=should_force
     )
     return schedule
 
@@ -182,7 +185,7 @@ async def regenerate_weekly_calendar(
     """
     Regenerates the 7-day training plan using dual Gemini AI & sports physiology directives.
     """
-    effective_user_id = user_id or "athlete_demo_runner"
+    effective_user_id = user_id or sandbox_store.OWNER_USER_ID
     schedule = await WeeklyCalendarService.get_or_generate_weekly_schedule(
         user_id=effective_user_id,
         week_offset=payload.week_offset,
@@ -200,7 +203,7 @@ def toggle_calendar_day(
     """
     Toggles completion status for a specific day in the weekly calendar.
     """
-    effective_user_id = user_id or "athlete_demo_runner"
+    effective_user_id = user_id or sandbox_store.OWNER_USER_ID
     try:
         return WeeklyCalendarService.toggle_day_completion(
             user_id=effective_user_id,
@@ -222,7 +225,7 @@ def export_weekly_calendar_ical(
     Exports the current weekly AI schedule as standard RFC 5545 iCalendar stream.
     Compatible with Apple Calendar, Google Calendar, and Intervals.icu.
     """
-    effective_user_id = user_id or "athlete_demo_runner"
+    effective_user_id = user_id or sandbox_store.OWNER_USER_ID
     ical_content = WeeklyCalendarService.generate_ical_stream(
         user_id=effective_user_id,
         week_offset=week_offset
@@ -239,7 +242,7 @@ def export_weekly_calendar_ical(
 # ── 31-Week Marathon Plan & Splits ───────────────────────────────────
 
 @router.get("/api/v1/training/marathon-plan")
-def get_marathon_macro_plan():
+def get_marathon_macro_plan(user_id: str = Depends(get_current_user_optional)):
     """
     Returns the comprehensive 31-Week Marathon Macro Periodization Roadmap:
     - 977.2 km total volume progression across Base (W1-13), Build (W14-28), and Taper (W29-31)
@@ -247,7 +250,13 @@ def get_marathon_macro_plan():
     - Peak 32.0 km Long Run (W28) and Tune-up Half Marathon (W21)
     - 58 Strength & WFH Conditioning Sessions
     """
-    return WeeklyCalendarService.generate_31_week_marathon_plan()
+    uid = user_id or sandbox_store.OWNER_USER_ID
+    prof = sandbox_store.get_profile(uid) or {}
+    return WeeklyCalendarService.generate_31_week_marathon_plan(
+        race_name=prof.get("target_race_name") or "Full Marathon",
+        goal_finish_time=prof.get("target_time") or "05:30:00",
+        goal_pace=(prof.get("target_pace") or "07:49/km").replace(" /km", "/km"),
+    )
 
 
 @router.post("/api/v1/training/race-splits")
@@ -315,7 +324,7 @@ def export_marathon_plan_ical(user_id: str = Depends(get_current_user_optional))
     """
     Exports the complete 31-Week Marathon Journey as standard RFC 5545 iCalendar stream (.ics).
     """
-    effective_user_id = user_id or "athlete_demo_runner"
+    effective_user_id = user_id or sandbox_store.OWNER_USER_ID
     ical_content = WeeklyCalendarService.generate_marathon_ical_stream(user_id=effective_user_id)
     return Response(
         content=ical_content,

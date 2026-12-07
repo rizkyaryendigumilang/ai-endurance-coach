@@ -185,6 +185,7 @@ def serve_icon_192():
 
 
 @app.get("/manifest.json", include_in_schema=False)
+@app.get("/golie/manifest.json", include_in_schema=False)
 def serve_manifest():
     manifest_path = os.path.join(os.path.dirname(__file__), "..", "manifest.json")
     if os.path.exists(manifest_path):
@@ -193,6 +194,7 @@ def serve_manifest():
 
 
 @app.get("/sw.js", include_in_schema=False)
+@app.get("/golie/sw.js", include_in_schema=False)
 def serve_service_worker():
     sw_path = os.path.join(os.path.dirname(__file__), "..", "sw.js")
     if os.path.exists(sw_path):
@@ -201,6 +203,7 @@ def serve_service_worker():
 
 
 @app.get("/favicon.ico", include_in_schema=False)
+@app.get("/golie/favicon.ico", include_in_schema=False)
 def serve_favicon():
     fav_path = os.path.join(os.path.dirname(__file__), "..", "public", "icons", "pwa", "favicon.ico")
     if os.path.exists(fav_path):
@@ -209,6 +212,7 @@ def serve_favicon():
 
 
 @app.get("/apple-touch-icon.png", include_in_schema=False)
+@app.get("/golie/apple-touch-icon.png", include_in_schema=False)
 def serve_apple_touch_icon():
     icon_path = os.path.join(os.path.dirname(__file__), "..", "public", "icons", "pwa", "apple-touch-icon.png")
     if os.path.exists(icon_path):

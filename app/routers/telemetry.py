@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field
 import os
 import re
 import uuid
+from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, HTTPException, UploadFile, File, Depends, Request, Body
 from app.core.config import supabase
@@ -265,9 +266,11 @@ def log_workout(log: WorkoutLogInput, user_id: str = Depends(get_current_user)):
         log.distance_km, log.duration_seconds, log.avg_hr or 0
     )
 
+    started_at = datetime.now(timezone.utc).isoformat()
     workout_data = {
         "title": log.title,
         "workout_type": log.workout_type,
+        "started_at": started_at,
         "duration_seconds": log.duration_seconds,
         "distance_km": log.distance_km,
         "elevation_gain_m": log.elevation_gain_m,
@@ -285,14 +288,26 @@ def log_workout(log: WorkoutLogInput, user_id: str = Depends(get_current_user)):
 
     if supabase is not None:
         try:
-            act = supabase.table("actual_workouts").insert({
+            sb_workout = {
                 "user_id": user_id,
-                **workout_data
-            }).execute()
+                "source": "manual",
+                "title": log.title,
+                "workout_type": log.workout_type,
+                "started_at": started_at,
+                "duration_seconds": log.duration_seconds,
+                "distance_km": log.distance_km,
+                "elevation_gain_m": log.elevation_gain_m,
+                "avg_pace_min_per_km": pace,
+                "notes": log.notes,
+            }
+            act = supabase.table("actual_workouts").insert(sb_workout).execute()
             if act.data:
                 supabase.table("activity_metrics").insert({
                     "actual_workout_id": act.data[0]["id"],
-                    **metrics_data
+                    "training_load": load,
+                    "avg_hr": log.avg_hr,
+                    "max_hr": log.max_hr,
+                    "aerobic_efficiency": eff,
                 }).execute()
         except Exception:
             sandbox_store.add_actual_workout(user_id, workout_data, metrics_data)
@@ -343,10 +358,12 @@ async def upload_activity_file(file: UploadFile = File(...), user_id: str = Depe
     eff = SportsEngine.calculate_aerobic_efficiency(distance_km, duration_sec, avg_hr or 0)
     gap = SportsEngine.calculate_gap(pace, elevation_gain_m, distance_km)
 
+    started_at = datetime.now(timezone.utc).isoformat()
     workout_data = {
         "title": f"Upload: {filename}",
         "workout_type": "run",
         "source": ext,
+        "started_at": started_at,
         "duration_seconds": duration_sec,
         "distance_km": distance_km,
         "elevation_gain_m": elevation_gain_m,
@@ -365,14 +382,27 @@ async def upload_activity_file(file: UploadFile = File(...), user_id: str = Depe
 
     if supabase is not None:
         try:
-            act = supabase.table("actual_workouts").insert({
+            sb_workout = {
                 "user_id": user_id,
-                **workout_data
-            }).execute()
+                "title": workout_data["title"],
+                "workout_type": "run",
+                "source": ext,
+                "started_at": started_at,
+                "duration_seconds": duration_sec,
+                "distance_km": distance_km,
+                "elevation_gain_m": elevation_gain_m,
+                "avg_pace_min_per_km": pace,
+                "notes": workout_data["notes"],
+            }
+            act = supabase.table("actual_workouts").insert(sb_workout).execute()
             if act.data:
                 supabase.table("activity_metrics").insert({
                     "actual_workout_id": act.data[0]["id"],
-                    **metrics_data
+                    "training_load": load,
+                    "avg_hr": avg_hr,
+                    "max_hr": max_hr,
+                    "gap_min_per_km": gap,
+                    "aerobic_efficiency": eff,
                 }).execute()
         except Exception:
             sandbox_store.add_actual_workout(user_id, workout_data, metrics_data)
